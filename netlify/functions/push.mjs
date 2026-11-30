@@ -1,0 +1,38 @@
+// /api/push — guarda el celular, las preferencias y la agenda de cada cuenta. También manda un aviso de prueba.
+import { store, setupPush, uidFromToken, sendToUser } from "../lib/shared.mjs";
+
+export default async (req) => {
+  if (req.method !== "POST") return new Response("Método no permitido", { status: 405 });
+  let body;
+  try { body = await req.json(); } catch { return Response.json({ error: "Pedido inválido" }, { status: 400 }); }
+  const uid = await uidFromToken(body.idToken);
+  if (!uid) return Response.json({ error: "Sesión no válida. Volvé a entrar a la app." }, { status: 401 });
+
+  const s = store();
+  const rec = (await s.get(uid, { type: "json" })) || { subs: [], prefs: {}, agenda: {}, sent: {} };
+
+  if (body.subscription && body.subscription.endpoint) {
+    rec.subs = (rec.subs || []).filter((x) => x.endpoint !== body.subscription.endpoint);
+    rec.subs.push(body.subscription);
+    rec.subs = rec.subs.slice(-5);
+  }
+  if (body.unsubscribe) rec.subs = (rec.subs || []).filter((x) => x.endpoint !== body.unsubscribe);
+  if (body.prefs) rec.prefs = body.prefs;
+  if (body.agenda) rec.agenda = body.agenda;
+  rec.updated = new Date().toISOString();
+
+  let enviados = null;
+  if (body.test) {
+    try {
+      const wp = setupPush();
+      enviados = await sendToUser(wp, rec, { title: "🔔 ¡Los avisos funcionan!", body: "Te vamos a avisar del agua, las comidas y el entreno.", url: "/" });
+    } catch (e) {
+      await s.setJSON(uid, rec);
+      return Response.json({ error: e.message }, { status: 500 });
+    }
+  }
+  await s.setJSON(uid, rec);
+  return Response.json({ ok: true, celulares: (rec.subs || []).length, enviados });
+};
+
+export const config = { path: "/api/push" };

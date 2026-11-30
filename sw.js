@@ -1,7 +1,7 @@
 // Marathon Tracker Pro: funciona sin internet.
 // La página se busca primero en la red (siempre la última versión) y, si no hay conexión, se usa la copia guardada.
-const CACHE = "mt-v1";
-const PRECACHE = ["./", "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"];
+const CACHE = "mt-v2";
+const PRECACHE = ["./", "manifest.webmanifest", "icons/icon-192.png", "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).catch(() => {}));
@@ -40,4 +40,21 @@ self.addEventListener("fetch", (e) => {
       }))
     );
   }
+});
+
+// ── Avisos (push) ──
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: "Marathon Tracker", body: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Marathon Tracker", {
+    body: d.body || "", icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: d.tag || undefined, data: { url: d.url || "/" }
+  }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || "/";
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    for (const c of list) { if ("focus" in c) { c.postMessage({ type: "goTab", url }); return c.focus(); } }
+    return self.clients.openWindow(url);
+  }));
 });

@@ -9,7 +9,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Marathon Tracker">
-<link rel="manifest" href="data:application/json,%7B%22name%22%3A%22Marathon+Tracker+Pro%22%2C%22short_name%22%3A%22Marathon%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%231a1a1a%22%2C%22theme_color%22%3A%22%231a1a1a%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage%2Fsvg%2Bxml%2C%253Csvg+xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'+viewBox%3D'0+0+100+100'%253E%253Ccircle+cx%3D'50'+cy%3D'50'+r%3D'50'+fill%3D'%25231a1a1a'%2F%253E%253Ctext+x%3D'50'+y%3D'65'+text-anchor%3D'middle'+font-size%3D'55'+fill%3D'%23EF9F27'%253E%F0%9F%8F%83%253C%2Ftext%253E%253C%2Fsvg%253E%22%2C%22sizes%22%3A%22192x192%22%2C%22type%22%3A%22image%2Fsvg%2Bxml%22%7D%5D%7D">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
 <!-- ══════════════════════════════════════════════
      PASO 3: PEGÁ ACÁ TU firebaseConfig de Firebase Console
      ══════════════════════════════════════════════ -->
@@ -1555,6 +1557,10 @@ input[type=checkbox]{-webkit-appearance:checkbox!important;appearance:auto!impor
       <button class="btn" onclick="saveAIKeyField()">Guardar clave</button>
     </div>
     <div id="ai-key-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div>
+  </div>
+  <div class="card c-bl">
+    <div class="sttl">&#128276; Avisos en el celular</div>
+    <div id="av-body"></div>
   </div>
   <div class="card c-rd">
     <div class="sttl">Zonas de FC</div>
@@ -6104,6 +6110,108 @@ function ajustesRecientes(){ return (D.planAjustes||[]).filter(function(a){ retu
   };
   var _norm3=normalizeD; normalizeD=function(data){ var r=_norm3(data); if(r.planAjustes&&!Array.isArray(r.planAjustes)) r.planAjustes=fixFirebaseArrays(r.planAjustes); if(!Array.isArray(r.planAjustes)) r.planAjustes=[]; r.planAjustes.forEach(function(a){ if(a.cambios&&!Array.isArray(a.cambios)) a.cambios=fixFirebaseArrays(a.cambios)||[]; }); return r; };
   var _merge3=deepMergeData; deepMergeData=function(l,c){ var r=_merge3(l,c); var la=(l&&l.planAjustes)||[], ca=(c&&c.planAjustes)||[]; if(!Array.isArray(la)) la=fixFirebaseArrays(la)||[]; if(!Array.isArray(ca)) ca=fixFirebaseArrays(ca)||[]; var m={}; la.concat(ca).forEach(function(x){ if(x&&x.id&&!m[x.id]) m[x.id]=x; }); r.planAjustes=Object.values(m).sort(function(a,b){ return a.fecha<b.fecha?1:-1; }); return r; };
+})();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// AVISOS EN EL CELULAR (push): agua, comidas, entreno, pesaje y sueño
+// ═══════════════════════════════════════════════════════════
+var VAPID_PUBLIC="BMr9tNdx-NALfaTwoSGHhAm9MzLGtZWCnuXRWQ1V1aC4MYhIcwVgqdo6BUu_NFJ3Mn_MDx9PH6qR19Gg6Lo1wL8";
+var AV_DEF={agua:{on:true,horas:["10:00","12:30","16:00","19:00"]},comidas:{on:true,horas:{"Desayuno":"08:00","Almuerzo":"13:00","Merienda":"17:00","Cena":"21:00"}},entreno:{on:true,hora:"07:30"},pesaje:{on:true,dia:1,hora:"08:00"},sueno:{on:false,hora:"09:00"}};
+function avPrefs(){ var p=JSON.parse(JSON.stringify((D.cfg&&D.cfg.avisos)||AV_DEF)); Object.keys(AV_DEF).forEach(function(k){ if(!p[k]) p[k]=JSON.parse(JSON.stringify(AV_DEF[k])); }); return p; }
+function avIOS(){ return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1); }
+function avStandalone(){ return (window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone===true; }
+function avSupported(){ return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; }
+function b64ToU8(b){ var p="=".repeat((4-b.length%4)%4), s=atob((b+p).replace(/-/g,"+").replace(/_/g,"/")), a=new Uint8Array(s.length); for(var i=0;i<s.length;i++) a[i]=s.charCodeAt(i); return a; }
+async function avToken(){ var u=window._auth&&window._auth.user(); if(!u) throw new Error("Iniciá sesión con tu email para usar los avisos."); return await u.getIdToken(); }
+async function avPost(body){
+  body.idToken=await avToken();
+  var r=await fetch("/api/push",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  var j=await r.json().catch(function(){ return {}; });
+  if(!r.ok) throw new Error(j.error||("Error "+r.status));
+  return j;
+}
+async function avSub(){ if(!avSupported()) return null; var reg=await navigator.serviceWorker.getRegistration(); return reg ? await reg.pushManager.getSubscription() : null; }
+function avAgenda(){
+  var ag={};
+  for(var i=0;i<7;i++){
+    var d=addDays(tod(),i), e={};
+    var pl=(D.plan||[]).filter(function(p){ return p.fecha===d && p.tipo!=="Descanso"; })[0];
+    if(pl){ e.entreno=(pl.tipo||"Entreno")+(pl.dist?" "+pl.dist+" km":"")+(pl.pace?" @"+pl.pace:""); if(pl.notas) e.entrenoNota=String(pl.notas).slice(0,120); }
+    var m=menuFor(d); if(m){ e.comidas={}; (m.comidas||[]).forEach(function(c){ if(!c.comido && !e.comidas[c.tipo]) e.comidas[c.tipo]=c.nombre; }); }
+    if(e.entreno||e.comidas) ag[d]=e;
+  }
+  return ag;
+}
+function avSt(msg,k){ setSt("av-st",msg,k); }
+async function avActivar(){
+  if(!avSupported()){ avSt("Este navegador no permite avisos. En iPhone, primero agregá la app a la pantalla de inicio.","err"); return; }
+  if(avIOS() && !avStandalone()){ avSt("En iPhone los avisos solo funcionan con la app instalada: tocá <strong>Compartir → Agregar a inicio</strong>, abrila desde ese ícono y volvé acá.","err"); return; }
+  var btn=document.getElementById("btn-av"); btn.disabled=true;
+  try{
+    var perm=await Notification.requestPermission();
+    if(perm!=="granted") throw new Error("No diste permiso para avisos. Podés habilitarlo en los ajustes del celular para esta app.");
+    var reg=await navigator.serviceWorker.getRegistration() || await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    var sub=await reg.pushManager.getSubscription();
+    if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToU8(VAPID_PUBLIC)});
+    avGuardarPrefs(true);
+    var prefs=avPrefs(); prefs.tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+    await avPost({subscription:sub.toJSON(),prefs:prefs,agenda:avAgenda()});
+    var t=await avPost({test:true});
+    avSt(t.enviados?"✅ Avisos activados. Te mandé uno de prueba.":"Avisos guardados, pero no se pudo mandar la prueba.","ok");
+  }catch(e){ avSt(esc(e.message),"err"); }
+  btn.disabled=false; rAvisos();
+}
+async function avDesactivar(){
+  try{ var sub=await avSub(); if(sub){ await avPost({unsubscribe:sub.endpoint}).catch(function(){}); await sub.unsubscribe(); } avSt("Avisos desactivados en este celular.","info"); }
+  catch(e){ avSt(esc(e.message),"err"); }
+  rAvisos();
+}
+async function avProbar(){ try{ var t=await avPost({test:true}); avSt(t.enviados?"Aviso de prueba enviado ✓":"No hay celulares activos. Tocá Activar.","ok"); }catch(e){ avSt(esc(e.message),"err"); } }
+function avGuardarPrefs(silencioso){
+  var p=avPrefs(), g=function(id){ var e=document.getElementById(id); return e?e:null; };
+  if(!g("av-agua-on")) return;
+  p.agua.on=g("av-agua-on").checked; p.agua.horas=gv("av-agua-h").split(/[ ,;]+/).filter(function(x){ return /^\d{1,2}:\d{2}$/.test(x); });
+  p.comidas.on=g("av-com-on").checked; ["Desayuno","Almuerzo","Merienda","Cena"].forEach(function(t){ p.comidas.horas[t]=gv("av-com-"+t); });
+  p.entreno.on=g("av-ent-on").checked; p.entreno.hora=gv("av-ent-h");
+  p.pesaje.on=g("av-pes-on").checked; p.pesaje.dia=parseInt(gv("av-pes-d")); p.pesaje.hora=gv("av-pes-h");
+  p.sueno.on=g("av-sue-on").checked; p.sueno.hora=gv("av-sue-h");
+  D.cfg.avisos=p; saveD();
+  if(!silencioso){ avSub().then(function(sub){ if(!sub) { avSt("Preferencias guardadas. Tocá <strong>Activar avisos</strong> para recibirlos en este celular.","info"); return; } var pr=avPrefs(); pr.tz=Intl.DateTimeFormat().resolvedOptions().timeZone; avPost({prefs:pr,agenda:avAgenda()}).then(function(){ avSt("Preferencias guardadas ✓","ok"); }).catch(function(e){ avSt(esc(e.message),"err"); }); }); }
+}
+async function rAvisos(){
+  var el=document.getElementById("av-body"); if(!el) return;
+  var p=avPrefs(), sub=null; try{ sub=await avSub(); }catch(e){}
+  var perm=("Notification" in window)?Notification.permission:"no";
+  var estado = sub&&perm==="granted" ? '<span class="badge b-gr">Activos en este celular</span>' : '<span class="badge b-gy">Apagados en este celular</span>';
+  var h=function(id,v){ return '<input type="time" id="'+id+'" value="'+esc(v||"")+'" style="width:auto;padding:6px 8px;font-size:14px">'; };
+  var row=function(id,label,on,extra){ return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #f0ede8"><label style="display:flex;align-items:center;gap:8px;flex:1;min-width:150px;font-size:14px;cursor:pointer"><input type="checkbox" id="'+id+'" '+(on?"checked":"")+'>'+label+'</label>'+extra+'</div>'; };
+  var html='<div style="margin-bottom:8px">'+estado+'</div>';
+  if(avIOS() && !avStandalone()) html+='<div style="font-size:12px;background:#FAEEDA;color:#854F0B;border-radius:8px;padding:8px;margin-bottom:8px">En iPhone, primero instalá la app: botón <strong>Compartir</strong> → <strong>Agregar a inicio</strong>. Después abrila desde ese ícono y activá los avisos.</div>';
+  html+=row("av-agua-on","💧 Agua",p.agua.on,'<input type="text" id="av-agua-h" value="'+esc((p.agua.horas||[]).join(", "))+'" placeholder="10:00, 12:30, 16:00" style="width:190px;padding:6px 8px;font-size:13px">');
+  html+=row("av-com-on","🍽 Comidas del menú",p.comidas.on,'<div style="display:flex;gap:4px;flex-wrap:wrap;font-size:11px;color:#888">'+["Desayuno","Almuerzo","Merienda","Cena"].map(function(t){ return '<span>'+t.slice(0,3)+' '+h("av-com-"+t,p.comidas.horas[t])+'</span>'; }).join("")+'</div>');
+  html+=row("av-ent-on","🏃 Entreno del día",p.entreno.on,h("av-ent-h",p.entreno.hora));
+  html+=row("av-pes-on","⚖️ Pesarse",p.pesaje.on,'<select id="av-pes-d" style="width:auto;padding:6px 8px;font-size:13px">'+["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"].map(function(d,i){ return '<option value="'+i+'" '+(i===Number(p.pesaje.dia)?"selected":"")+'>'+d+'</option>'; }).join("")+'</select>'+h("av-pes-h",p.pesaje.hora));
+  html+=row("av-sue-on","🌙 Cargar el sueño",p.sueno.on,h("av-sue-h",p.sueno.hora));
+  html+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-p" id="btn-av" onclick="avActivar()">'+(sub?"🔔 Actualizar avisos":"🔔 Activar avisos")+'</button><button class="btn" onclick="avGuardarPrefs(false)">Guardar horarios</button>'+(sub?'<button class="btn" onclick="avProbar()">Probar</button><button class="btn" style="color:#E24B4A;border-color:#F7C1C1" onclick="avDesactivar()">Apagar</button>':'')+'</div>';
+  html+='<div id="av-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div>';
+  html+='<div style="font-size:11px;color:#888;margin-top:8px">Los avisos de comidas usan tu menú de Cocina, y el de entreno usa tu Plan. Llegan aunque la app esté cerrada.</div>';
+  el.innerHTML=html;
+}
+(function(){
+  // la agenda se actualiza sola una vez por día al abrir la app (para que los avisos digan qué comer y qué entrenar)
+  var synced="";
+  var _ri=rInicio; rInicio=function(){ _ri.apply(this,arguments);
+    if(synced===tod()+CU || !window._auth || !window._auth.user()) return; synced=tod()+CU;
+    avSub().then(function(sub){ if(!sub) return; var pr=avPrefs(); pr.tz=Intl.DateTimeFormat().resolvedOptions().timeZone; return avPost({subscription:sub.toJSON(),prefs:pr,agenda:avAgenda()}); }).catch(function(e){ console.warn("avisos:",e); });
+  };
+  var _rp=rPerfil; rPerfil=function(){ _rp.apply(this,arguments); try{ rAvisos(); }catch(e){} };
+  // abrir la sección que indica el aviso
+  function irA(url){ try{ var t=new URL(url,location.href).searchParams.get("tab"); if(t&&document.getElementById("tab-"+t)) goTab(t); }catch(e){} }
+  if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("message",function(e){ if(e.data&&e.data.type==="goTab") irA(e.data.url); });
+  var _enter=enterApp; enterApp=async function(){ await _enter.apply(this,arguments); if(location.search.indexOf("tab=")>=0){ irA(location.href); history.replaceState(null,"",location.pathname); } };
 })();
 </script>
 </body>
