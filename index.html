@@ -198,6 +198,7 @@ tr:last-child td{border-bottom:none;}tr:hover td{background:#fafaf8;}
 .ini-quick button{border:1px solid #e5e5e0;background:#fff;border-radius:12px;padding:10px 4px;font-size:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:60px;}
 .ini-quick button span{font-size:20px;}
 #btn-sync-firebase{display:none!important;}
+input[type=checkbox]{-webkit-appearance:checkbox!important;appearance:auto!important;width:18px!important;height:18px!important;padding:0!important;accent-color:#1D9E75;flex:none;}
 </style>
 </head>
 <body>
@@ -797,6 +798,7 @@ tr:last-child td{border-bottom:none;}tr:hover td{background:#fafaf8;}
 
 <!-- PLAN SEMANAL -->
 <div class="tab" id="tab-plan">
+  <div class="card c-am" id="pc-card"></div>
 
   <!-- SEMANA VISUAL -->
   <div class="card c-pu">
@@ -5553,6 +5555,186 @@ showLocalUsers=function(){
   document.getElementById("btn-migrar").addEventListener("click",doMigrate);
   document.getElementById("btn-mig-cancel").addEventListener("click",function(){ migrating=null; showLogin(); });
   showLocalUsers();
+})();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// PLAN DE CARRERA: asistente que arma el plan completo hasta el día de la carrera
+// ═══════════════════════════════════════════════════════════
+var PC_DIAS=["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"];
+var PC_TIPOS=["Rodaje facil","Long run","Tempo run","Interval training","Fartlek","Progresivo","Regenerativo"];
+var PC_DIST={"5K":5,"10K":10,"21K":21.1,"42K":42.2};
+var pcPreview=null;
+
+function pcMonday(iso){ var d=new Date(iso+"T12:00:00"), w=(d.getDay()+6)%7; d.setDate(d.getDate()-w); return d.toISOString().split("T")[0]; }
+function pcNivel(){
+  var from=addDays(tod(),-28), km=0, largo=0, n=0;
+  (D.runs||[]).forEach(function(r){ if(r.fecha>=from && r.fecha<=tod()){ km+=r.dist||0; n++; if((r.dist||0)>largo) largo=r.dist; } });
+  return {kmSem:Math.round(km/4), largo:Math.round(largo*10)/10, salidas:Math.round(n/4*10)/10};
+}
+function pcFromRace(id){
+  var c=null; (D.carreras||[]).forEach(function(x){ if(String(x.id)===String(id)) c=x; }); if(!c) return;
+  document.getElementById("pc-nm").value=c.nombre||"";
+  document.getElementById("pc-fe").value=c.fecha||"";
+  var d=(c.distancia||"").split(" ")[0]; var sel=document.getElementById("pc-dist");
+  if(PC_DIST[d]) sel.value=d; else if(/trail/i.test(c.distancia||"")) sel.value="otra";
+  if(c.objetivo) document.getElementById("pc-obj").value=c.objetivo;
+}
+function rPlanCarrera(){
+  var el=document.getElementById("pc-card"); if(!el) return;
+  var pc=D.cfg.planCarrera, html="";
+  if(pc && pc.fecha>=tod()){
+    var dias=Math.ceil((new Date(pc.fecha+"T12:00:00")-new Date())/86400000);
+    var semAct=null; (pc.semanas||[]).forEach(function(s){ if(s.inicio<=tod()) semAct=s; });
+    var futuras=(D.plan||[]).filter(function(p){ return p.origen==="carrera" && p.fecha>=tod(); }).length;
+    html+='<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">';
+    html+='<div><div class="sttl" style="margin:0 0 4px">🎯 '+esc(pc.nombre)+'</div><div style="font-size:12px;color:#666">'+fD(pc.fecha)+' · '+esc(pc.distLabel)+(pc.objetivo?' · objetivo '+esc(pc.objetivo):'')+'</div></div>';
+    html+='<div style="text-align:right"><div style="font-size:26px;font-weight:800;color:#EF9F27;line-height:1">'+dias+'</div><div style="font-size:11px;color:#888">días</div></div></div>';
+    if(semAct) html+='<div style="background:#f5f5f0;border-radius:10px;padding:10px;margin-top:10px;font-size:13px"><strong>Semana '+semAct.semana+' de '+pc.semanas.length+'</strong> · <span class="badge b-pu">'+esc(semAct.fase||"")+'</span><div style="color:#555;margin-top:4px">'+esc(semAct.foco||"")+'</div></div>';
+    else html+='<div style="font-size:12px;color:#555;margin-top:8px">El plan arranca el '+fD(pc.semanas[0].inicio)+'.</div>';
+    if(pc.consejos) html+='<div style="font-size:12px;color:#555;margin-top:8px">💡 '+esc(pc.consejos)+'</div>';
+    html+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><span style="font-size:12px;color:#888;align-self:center;flex:1">'+futuras+' entrenos cargados en tu Plan</span><button class="btn btn-sm" onclick="pcShowForm()">Rehacer plan</button></div>';
+    html+='<div id="pc-form-wrap" style="display:none;margin-top:12px;border-top:1px solid #f0ede8;padding-top:12px"></div>';
+    el.innerHTML=html;
+    return;
+  }
+  el.innerHTML='<div class="sttl">🎯 Armá tu plan de carrera</div><p style="font-size:12px;color:#666;margin-bottom:10px">Elegí tu próxima carrera y te armo todas las semanas hasta ese día, según tu nivel actual. Se carga solo en tu Plan y en las recomendaciones de Inicio.</p><div id="pc-form-wrap"></div>';
+  pcShowForm();
+}
+function pcShowForm(){
+  var w=document.getElementById("pc-form-wrap"); if(!w) return;
+  w.style.display="block";
+  var pc=D.cfg.planCarrera||{}, c=D.cfg||{}, nv=pcNivel();
+  var prox=(D.carreras||[]).filter(function(x){ return x.fecha>tod(); });
+  var html='';
+  if(prox.length) html+='<div class="fld" style="margin-bottom:8px"><label>Elegir de Mis Carreras</label><select onchange="pcFromRace(this.value)"><option value="">-</option>'+prox.map(function(x){ return '<option value="'+x.id+'">'+esc(x.nombre)+' · '+fD(x.fecha)+'</option>'; }).join("")+'</select></div>';
+  html+='<div class="fr" style="margin-bottom:8px">';
+  html+='<div class="fld"><label>Carrera</label><input type="text" id="pc-nm" placeholder="Maratón de Buenos Aires" value="'+esc(pc.nombre||(c.rf>tod()?c.rn:"")||"")+'"></div>';
+  html+='<div class="fld"><label>Fecha</label><input type="date" id="pc-fe" value="'+esc(pc.fecha&&pc.fecha>tod()?pc.fecha:(c.rf>tod()?c.rf:""))+'"></div>';
+  html+='<div class="fld"><label>Distancia</label><select id="pc-dist" onchange="document.getElementById(\'pc-km-wrap\').style.display=this.value===\'otra\'?\'block\':\'none\'"><option value="42K">Maratón (42K)</option><option value="21K">Medio maratón (21K)</option><option value="10K">10K</option><option value="5K">5K</option><option value="otra">Otra / Trail</option></select></div>';
+  html+='<div class="fld" id="pc-km-wrap" style="display:none"><label>Km de la carrera</label><input type="number" id="pc-km" step="0.1" placeholder="30"></div>';
+  html+='<div class="fld"><label>Tiempo objetivo (opcional)</label><input type="text" id="pc-obj" placeholder="3:59:00" value="'+esc(pc.objetivo||"")+'"></div>';
+  html+='<div class="fld"><label>Km por semana hoy</label><input type="number" id="pc-kmsem" value="'+(nv.kmSem||"")+'" placeholder="25"></div>';
+  html+='<div class="fld"><label>Fondo más largo reciente (km)</label><input type="number" id="pc-largo" step="0.1" value="'+(nv.largo||"")+'" placeholder="12"></div>';
+  html+='<div class="fld"><label>Día del fondo largo</label><select id="pc-fondo"><option>Dom</option><option>Sáb</option></select></div>';
+  html+='<div class="fld"><label>Gimnasio por semana</label><select id="pc-gym"><option>0</option><option>1</option><option selected>2</option><option>3</option></select></div>';
+  html+='</div>';
+  var dsel=pc.dias||["Mar","Jue","Sáb","Dom"];
+  html+='<div style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;margin-bottom:6px">Días que podés correr</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">';
+  PC_DIAS.forEach(function(d){ html+='<label style="display:flex;align-items:center;gap:4px;border:1px solid #e5e5e0;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer"><input type="checkbox" class="pc-dia" value="'+d+'" '+(dsel.indexOf(d)>=0?"checked":"")+' style="width:auto">'+d+'</label>'; });
+  html+='</div>';
+  html+='<div class="fld" style="margin-bottom:10px"><label>Algo a tener en cuenta (opcional)</label><input type="text" id="pc-notas" placeholder="ej: me molesta la rodilla, viajo la semana del 15, prefiero series en pista"></div>';
+  html+='<button class="btn btn-p btn-full" id="btn-pc" onclick="pcGenerar()">✨ Armar mi plan</button>';
+  html+='<div id="pc-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div><div id="pc-prev"></div>';
+  w.innerHTML=html;
+  if(pc.dist) document.getElementById("pc-dist").value=pc.dist;
+  if(pc.fondo) document.getElementById("pc-fondo").value=pc.fondo;
+}
+function pcSt(msg,k){ var el=document.getElementById("pc-st"); if(!el) return; if(!msg){ el.style.display="none"; return; } var c={info:["#E6F1FB","#185FA5"],ok:["#E1F5EE","#085041"],err:["#FCEBEB","#A32D2D"]}[k||"info"]; el.style.display="block"; el.style.background=c[0]; el.style.color=c[1]; el.innerHTML=msg; }
+
+async function pcGenerar(){
+  var nombre=gv("pc-nm").trim(), fecha=gv("pc-fe"), dist=gv("pc-dist"), obj=gv("pc-obj").trim();
+  var dias=[].map.call(document.querySelectorAll(".pc-dia:checked"),function(x){ return x.value; });
+  var fondo=gv("pc-fondo");
+  if(!nombre||!fecha){ pcSt("Completá el nombre y la fecha de la carrera.","err"); return; }
+  if(fecha<=addDays(tod(),7)){ pcSt("La carrera tiene que ser dentro de más de una semana.","err"); return; }
+  if(dias.length<2){ pcSt("Elegí al menos 2 días para correr.","err"); return; }
+  if(dias.indexOf(fondo)<0) dias.push(fondo);
+  if(!getAIKey()){ pcSt('Para armar el plan hace falta la clave de IA. Cargala en <a href="#" onclick="goTab(\'perfil\');return false">Perfil</a>.',"err"); return; }
+  var km=dist==="otra"?parseFloat(gv("pc-km"))||null:PC_DIST[dist];
+  var distLabel=dist==="otra"?(km?km+" km":"Otra distancia"):({"42K":"Maratón","21K":"Medio maratón","10K":"10K","5K":"5K"}[dist]);
+  // semanas: desde el lunes que viene (o hoy si es lunes) hasta la semana de la carrera
+  var start=pcMonday(tod()); if(start<tod()) start=addDays(start,7);
+  var raceMon=pcMonday(fecha), nSem=Math.round((new Date(raceMon)-new Date(start))/(7*86400000))+1;
+  var aviso="";
+  if(nSem>24){ start=addDays(raceMon,-23*7); nSem=24; aviso="Faltan más de 24 semanas: el plan arranca el "+fD(start)+". Hasta entonces, mantené tu base con rodajes suaves."; }
+  var pbs=calcPBs(), w=curWeight(), c=D.cfg||{};
+  var ctx="Corredor/a: "+(c.sexo||"?")+", "+(c.edad||"?")+" años, "+(w||"?")+" kg"+(c.pesoMeta?" (bajando de peso, meta "+c.pesoMeta+" kg)":"")+". FC max "+(c.hrmax||"?")+", FC umbral "+(c.hrth||"?")+", VO2max "+(c.v2||"?")+".\n"+
+    "Nivel actual: "+(gv("pc-kmsem")||"?")+" km/semana, fondo más largo reciente "+(gv("pc-largo")||"?")+" km. PRs: maratón "+(pbs.maraton?secsToTime(pbs.maraton.secs):(c.pm||"-"))+", medio "+(pbs.km21?secsToTime(pbs.km21.secs):(c.ph||"-"))+", 10K "+(pbs.km10?secsToTime(pbs.km10.secs):(c.pk||"-"))+", 5K "+(c.p5||"-")+".\n"+
+    "Últimas salidas: "+(D.runs||[]).slice().sort(function(a,b){ return a.fecha<b.fecha?1:-1; }).slice(0,8).map(function(r){ return r.fecha+" "+r.tipo+" "+(r.dist||0)+"km"+(r.pace?" @"+r.pace:"")+(r.fc?" FC"+r.fc:""); }).join("; ")+".";
+  var prompt=ctx+"\n\nCarrera: "+nombre+", "+distLabel+(km?" ("+km+" km)":"")+", el "+fecha+" ("+dayName(fecha)+")."+(obj?" Objetivo: "+obj+".":" Sin tiempo objetivo: proponé uno realista.")+
+    "\nPlan de "+nSem+" semanas. La semana 1 empieza el lunes "+start+"; la última es la semana de la carrera."+
+    "\nDías para correr: "+dias.join(", ")+". Fondo largo los "+fondo+". Gimnasio "+gv("pc-gym")+" veces por semana (no lo pongas como sesión de running; mencionalo en el foco)."+
+    (gv("pc-notas").trim()?"\nA tener en cuenta: "+gv("pc-notas").trim():"")+
+    "\n\nReglas: periodización real (base, desarrollo, específico, taper). Subí el volumen como mucho 10% por semana y cada 3-4 semanas una semana de descarga. 80% suave en Z2. En la semana de la carrera, la carrera va el "+dayName(fecha)+" con tipo \"Carrera\". Ritmos en min/km calculados desde su nivel y objetivo."+
+    "\nTipos permitidos: "+PC_TIPOS.join(", ")+", Carrera. Zonas: Z1..Z5."+
+    '\n\nRespondé SOLO con JSON: {"objetivo":"h:mm:ss realista","consejos":"2 oraciones","semanas":[{"semana":1,"fase":"Base","foco":"una oración","sesiones":[{"dia":"Mar","tipo":"Rodaje facil","km":8,"zona":"Z2","ritmo":"6:30","descripcion":"corta, con la estructura si son series"}]}]}';
+  var btn=document.getElementById("btn-pc"); btn.disabled=true; btn.textContent="Armando tu plan...";
+  pcSt("Tu entrenador está armando "+nSem+" semanas de plan... puede tardar 1 o 2 minutos. No cierres la app.","info");
+  try{
+    var r=parseAIJSON(await callClaude(prompt,{system:"Sos entrenador de running con experiencia en maratón y distancias de ruta en Argentina. Armás planes seguros, progresivos y realistas para el nivel de la persona. Respondés solo con JSON válido.",maxTokens:16000,effort:"medium"}));
+    if(!r.semanas||!r.semanas.length) throw new Error("El plan llegó vacío. Probá de nuevo.");
+    pcPreview={nombre:nombre,fecha:fecha,dist:dist,distLabel:distLabel,km:km,objetivo:obj||r.objetivo||"",dias:dias,fondo:fondo,inicio:start,consejos:r.consejos||"",aviso:aviso,semanas:r.semanas};
+    pcSt("¡Plan listo! Revisalo y tocá <strong>Guardar en mi Plan</strong>."+(aviso?"<br>"+esc(aviso):""),"ok");
+    pcRenderPreview();
+  }catch(e){ pcSt(esc(e.message),"err"); }
+  btn.disabled=false; btn.textContent="✨ Armar mi plan";
+}
+var PC_COL={"Rodaje facil":"#1D9E75","Long run":"#378ADD","Tempo run":"#EF9F27","Interval training":"#E24B4A","Fartlek":"#7F77DD","Progresivo":"#D85A30","Regenerativo":"#26C6DA","Carrera":"#1a1a1a"};
+function pcRenderPreview(){
+  var el=document.getElementById("pc-prev"); if(!el||!pcPreview) return;
+  var p=pcPreview, html='<div style="font-size:13px;margin:10px 0"><strong>Objetivo:</strong> '+esc(p.objetivo||"-")+(p.consejos?'<br><span style="color:#555">💡 '+esc(p.consejos)+'</span>':'')+'</div>';
+  p.semanas.forEach(function(s,i){
+    var ini=addDays(p.inicio,i*7), km=(s.sesiones||[]).reduce(function(a,x){ return a+(parseFloat(x.km)||0); },0);
+    html+='<details style="border:1px solid #e5e5e0;border-radius:10px;margin-bottom:6px;padding:8px 10px"'+(i===0?' open':'')+'><summary style="cursor:pointer;font-size:13px"><strong>Semana '+(s.semana||i+1)+'</strong> · '+fD(ini).slice(0,5)+' · <span class="badge b-pu">'+esc(s.fase||"")+'</span> · '+Math.round(km)+' km</summary>';
+    html+='<div style="font-size:12px;color:#555;margin:6px 0">'+esc(s.foco||"")+'</div>';
+    (s.sesiones||[]).forEach(function(x){ html+='<div style="font-size:12px;padding:3px 0;border-top:1px solid #f5f5f0"><strong style="display:inline-block;width:34px">'+esc(x.dia)+'</strong><span style="color:'+(PC_COL[x.tipo]||"#555")+';font-weight:700">'+esc(x.tipo)+'</span> '+(x.km?esc(x.km)+' km':'')+(x.ritmo?' @'+esc(x.ritmo):'')+(x.zona?' · '+esc(x.zona):'')+(x.descripcion?'<div style="color:#888;margin-left:34px">'+esc(x.descripcion)+'</div>':'')+'</div>'; });
+    html+='</details>';
+  });
+  html+='<button class="btn btn-p btn-full" onclick="pcGuardar()" style="margin-top:6px">💾 Guardar en mi Plan</button>';
+  el.innerHTML=html;
+}
+function pcGuardar(){
+  var p=pcPreview; if(!p) return;
+  var viejos=(D.plan||[]).filter(function(x){ return x.origen==="carrera" && x.fecha>=p.inicio; }).length;
+  if(viejos && !confirm("Ya tenías "+viejos+" entrenos de un plan de carrera anterior desde el "+fD(p.inicio)+". Se reemplazan por el plan nuevo. ¿Seguimos?")) return;
+  D.plan=(D.plan||[]).filter(function(x){ return !(x.origen==="carrera" && x.fecha>=p.inicio); });
+  var n=0;
+  p.semanas.forEach(function(s,i){
+    var ini=addDays(p.inicio,i*7);
+    (s.sesiones||[]).forEach(function(x){
+      var off=PC_DIAS.indexOf(x.dia); if(off<0) return;
+      var f=addDays(ini,off); if(f<tod() || f>p.fecha) return;
+      var esCarrera=x.tipo==="Carrera";
+      var tipo=esCarrera?"Rodaje facil":(PC_TIPOS.indexOf(x.tipo)>=0?x.tipo:"Rodaje facil");
+      D.plan.push({id:uid(), fecha:f, tipo:esCarrera?"Long run":tipo, dist:parseFloat(x.km)||null, duracion:null, pace:x.ritmo||null, zona:/^Z[1-5]$/.test(x.zona||"")?x.zona:null,
+        notas:(esCarrera?"🏁 "+p.nombre+". ":"")+(x.descripcion||"")+(s.foco&&off===PC_DIAS.indexOf(p.dias[0])?" · Semana "+(s.semana||i+1)+" ("+(s.fase||"")+"): "+s.foco:""), segs:null, origen:"carrera"});
+      n++;
+    });
+  });
+  D.plan.sort(function(a,b){ return a.fecha>b.fecha?1:-1; });
+  // la carrera pasa a ser el objetivo de toda la app
+  D.cfg.rn=p.nombre; D.cfg.rf=p.fecha; D.cfg.ro=p.objetivo||D.cfg.ro;
+  D.cfg.planCarrera={nombre:p.nombre, fecha:p.fecha, dist:p.dist, distLabel:p.distLabel, objetivo:p.objetivo, dias:p.dias, fondo:p.fondo, consejos:p.consejos, generado:tod(),
+    semanas:p.semanas.map(function(s,i){ return {semana:s.semana||i+1, fase:s.fase||"", foco:s.foco||"", inicio:addDays(p.inicio,i*7)}; })};
+  D.events=D.events||[];
+  if(!D.events.some(function(e){ return e.fecha===p.fecha && e.nombre===p.nombre; })) D.events.push({id:uid(), fecha:p.fecha, tipo:p.dist==="42K"?"Maraton":p.dist==="21K"?"Medio maraton":p.dist==="10K"?"10K":p.dist==="5K"?"5K":"Carrera", nombre:p.nombre, notas:p.objetivo?"Objetivo "+p.objetivo:""});
+  saveD(); pcPreview=null;
+  try{ updHdr(); rPlan(); }catch(e){}
+  rPlanCarrera();
+  alert("¡Plan guardado! "+n+" entrenos cargados hasta el "+fD(p.fecha)+".\n\nLos vas a ver en Plan, en el Calendario y en las recomendaciones de Inicio.");
+}
+
+// ── Enganches ──
+(function(){
+  var _rPlan=rPlan; rPlan=function(){ _rPlan.apply(this,arguments); try{ rPlanCarrera(); }catch(e){ console.warn(e); } };
+  var _recs=recomendaciones; recomendaciones=function(){
+    var r=_recs.apply(this,arguments), pc=D.cfg&&D.cfg.planCarrera;
+    if(pc && pc.fecha>=tod()){
+      var s=null; (pc.semanas||[]).forEach(function(x){ if(x.inicio<=tod()) s=x; });
+      var dias=Math.ceil((new Date(pc.fecha+"T12:00:00")-new Date())/86400000);
+      if(dias<=7) r.push({p:87,icon:"🏁","titulo":(dias===0?"¡Hoy es la carrera!":"Faltan "+dias+" días: "+pc.nombre),texto:dias===0?"Desayuno probado, hidratación y a disfrutar. Salí más lento de lo que sentís.":"Semana de taper: poco volumen, dormí bien, comé hidratos los últimos 2-3 días y no estrenes nada.",btn:{l:"Ver estrategia",go:"dash"}});
+      else if(s) r.push({p:35,icon:"🎯","titulo":"Semana "+s.semana+" de "+pc.semanas.length+" · "+s.fase,texto:s.foco+" Faltan "+dias+" días para "+pc.nombre+".",btn:{l:"Ver plan",go:"plan"}});
+      r.sort(function(a,b){ return b.p-a.p; });
+    } else if(!pc || pc.fecha<tod()) {
+      r.push({p:50,icon:"🎯","titulo":"Elegí tu próxima carrera","texto":"Te armo el plan completo hasta ese día y lo conecto con tus comidas y recomendaciones.",btn:{l:"Armar plan",go:"plan"}});
+      r.sort(function(a,b){ return b.p-a.p; });
+    }
+    return r;
+  };
+  // el generador viejo del Dashboard ahora lleva al asistente nuevo
+  generateAIPlan=async function(){ goTab("plan"); setTimeout(function(){ var c=document.getElementById("pc-card"); if(c) c.scrollIntoView({behavior:"smooth"}); },300); };
 })();
 </script>
 </body>
