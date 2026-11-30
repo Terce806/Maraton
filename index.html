@@ -5864,5 +5864,119 @@ async function callClaudeStream(content, opts){
   return text;
 }
 </script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// CALENDARIO: muestra el plan de cada día y marca si se cumplió
+// ═══════════════════════════════════════════════════════════
+var calSel=null;
+var CAL_ABBR={"Rodaje facil":"Suave","Long run":"Fondo","Tempo run":"Tempo","Interval training":"Series","Fartlek":"Fartlek","Progresivo":"Progr.","Regenerativo":"Regen.","Descanso":"Desc.","Serie colinas":"Cuestas","Race pace":"Ritmo","Competencia":"Carrera"};
+function calDay(dS){
+  var plan=(D.plan||[]).filter(function(p){ return p.fecha===dS && p.tipo!=="Descanso"; });
+  var runs=(D.runs||[]).filter(function(r){ return r.fecha===dS; });
+  var otros={gym:(D.gym||[]).filter(function(g){ return g.fecha===dS; }), bici:(D.bici||[]).filter(function(b){ return b.fecha===dS; }), trek:(D.trekking||[]).filter(function(t){ return t.fecha===dS; })};
+  var ev=(D.events||[]).filter(function(e){ return e.fecha===dS; });
+  var kmP=plan.reduce(function(a,p){ return a+(p.dist||0); },0), kmR=runs.reduce(function(a,r){ return a+(r.dist||0); },0);
+  var st="";
+  if(plan.length){
+    if(runs.length) st = (!kmP || kmR>=kmP*0.8) ? "ok" : "parcial";
+    else if(dS<tod()) st = (otros.bici.length||otros.trek.length) ? "cambio" : "no";
+    else st = dS===tod() ? "hoy" : "futuro";
+  } else if(runs.length) st="extra";
+  return {plan:plan, runs:runs, otros:otros, ev:ev, kmP:kmP, kmR:kmR, st:st};
+}
+var CAL_ST={
+  ok:{bg:"#E1F5EE",bd:"#1D9E75",ic:"✅",t:"Cumplido"},
+  parcial:{bg:"#FAEEDA",bd:"#EF9F27",ic:"🟡",t:"Cumplido a medias"},
+  no:{bg:"#FCEBEB",bd:"#E24B4A",ic:"❌",t:"No cumplido"},
+  cambio:{bg:"#FAEEDA",bd:"#EF9F27",ic:"🔄",t:"Hiciste otra actividad"},
+  hoy:{bg:"#EEF4FB",bd:"#378ADD",ic:"⏳",t:"Pendiente hoy"},
+  futuro:{bg:"#F5F8FC",bd:"#B5D0EE",ic:"",t:"Planificado"},
+  extra:{bg:"#E1F5EE",bd:"#9FE1CB",ic:"➕",t:"Entreno extra"}
+};
+function rCalNuevo(){
+  var grid=document.getElementById("cal-grid"); if(!grid) return;
+  var first=new Date(calY,calM,1), prefix=(first.getDay()||7)-1, dim=new Date(calY,calM+1,0).getDate(), todS=tod();
+  var html="", sum={plan:0,ok:0,parcial:0,no:0,kmP:0,kmR:0};
+  for(var i=0;i<prefix;i++) html+='<div class="cal2 off"></div>';
+  for(var d=1; d<=dim; d++){
+    var dS=calY+"-"+String(calM+1).padStart(2,"0")+"-"+String(d).padStart(2,"0"), c=calDay(dS), s=CAL_ST[c.st];
+    if(c.plan.length && (dS<todS || (dS===todS && c.runs.length))){ sum.plan++; if(c.st==="ok") sum.ok++; else if(c.st==="parcial"||c.st==="cambio") sum.parcial++; else if(c.st==="no") sum.no++; sum.kmP+=c.kmP; }
+    if(dS<=todS) sum.kmR+=c.kmR;
+    var lab="";
+    if(c.plan.length){ var p=c.plan[0]; lab=(CAL_ABBR[p.tipo]||p.tipo||"").slice(0,7)+(c.kmP?'<b>'+Math.round(c.kmP*10)/10+'k</b>':''); }
+    else if(c.runs.length) lab='<b>'+Math.round(c.kmR*10)/10+'k</b>';
+    var ic=(c.ev.length?"🏁":"")+(c.otros.gym.length?"💪":"")+(c.otros.bici.length?"🚲":"")+(c.otros.trek.length?"🥾":"");
+    html+='<button class="cal2'+(dS===todS?" today":"")+(calSel===dS?" sel":"")+'" style="'+(s?"background:"+s.bg+";border-color:"+s.bd:"")+'" onclick="calPick(\''+dS+'\')">';
+    html+='<span class="cn">'+d+'</span>'+(s&&s.ic?'<span class="cs">'+s.ic+'</span>':'')+'<span class="cl">'+lab+'</span>'+(ic?'<span class="ci">'+ic+'</span>':'')+'</button>';
+  }
+  grid.innerHTML=html;
+  grid.classList.add("cal2-grid");
+  var sm=document.getElementById("cal-sum");
+  if(sm){
+    var pct=sum.plan?Math.round(sum.ok/sum.plan*100):null;
+    sm.innerHTML = sum.plan ? '<div class="mcs" style="grid-template-columns:repeat(4,1fr);margin-bottom:10px">'+
+      '<div class="mc mc-tl"><div class="mc-l">Cumplidos</div><div class="mc-v">'+sum.ok+'/'+sum.plan+'</div><div class="mc-s">'+pct+'%</div></div>'+
+      '<div class="mc mc-am"><div class="mc-l">A medias</div><div class="mc-v">'+sum.parcial+'</div><div class="mc-s">días</div></div>'+
+      '<div class="mc mc-rd"><div class="mc-l">No hechos</div><div class="mc-v">'+sum.no+'</div><div class="mc-s">días</div></div>'+
+      '<div class="mc mc-bl"><div class="mc-l">Km</div><div class="mc-v">'+Math.round(sum.kmR)+'</div><div class="mc-s">de '+Math.round(sum.kmP)+' plan</div></div></div>'
+      : '<div style="font-size:12px;color:#888;margin-bottom:8px">'+((D.plan||[]).length?'Este mes todavía no tenías entrenos planificados hasta hoy.':'No hay plan cargado. Armalo en <a href="#" onclick="goTab(\'plan\');return false">Plan → 🎯 Plan de carrera</a>.')+'</div>';
+  }
+  calDetail();
+}
+function calPick(dS){ calSel=(calSel===dS)?null:dS; rCalNuevo(); var el=document.getElementById("cal-detail"); if(el&&calSel) el.scrollIntoView({behavior:"smooth",block:"nearest"}); }
+function calDetail(){
+  var el=document.getElementById("cal-detail"); if(!el) return;
+  if(!calSel){ el.innerHTML='<div style="font-size:12px;color:#888;text-align:center;padding:6px">Tocá un día para ver el plan y lo que hiciste.</div>'; return; }
+  var c=calDay(calSel), s=CAL_ST[c.st];
+  var html='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong style="font-size:15px">'+dayName(calSel)+' '+fD(calSel)+'</strong>'+(s?'<span class="badge" style="background:'+s.bg+';color:#1a1a1a;border:1px solid '+s.bd+'">'+s.ic+' '+s.t+'</span>':'')+'</div>';
+  c.ev.forEach(function(e){ html+='<div style="font-size:13px;margin-bottom:6px">🏁 <strong>'+esc(e.nombre)+'</strong> <span class="badge b-am">'+esc(e.tipo)+'</span></div>'; });
+  if(c.plan.length){
+    html+='<div style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;margin:6px 0 4px">Plan</div>';
+    c.plan.forEach(function(p){ html+='<div style="font-size:13px;padding:6px 8px;background:#F5F8FC;border-radius:8px;margin-bottom:4px"><strong>'+esc(p.tipo)+'</strong>'+(p.dist?' · '+p.dist+' km':'')+(p.pace?' · @'+esc(p.pace)+'/km':'')+(p.zona?' · '+esc(p.zona):'')+(p.notas?'<div style="font-size:12px;color:#666;margin-top:2px">'+esc(p.notas)+'</div>':'')+'</div>'; });
+  }
+  if(c.runs.length || c.otros.gym.length || c.otros.bici.length || c.otros.trek.length){
+    html+='<div style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;margin:8px 0 4px">Lo que hiciste</div>';
+    c.runs.forEach(function(r){ html+='<div style="font-size:13px;padding:6px 8px;background:#E1F5EE;border-radius:8px;margin-bottom:4px">🏃 <strong>'+esc(r.tipo)+'</strong> · '+(r.dist||0)+' km'+(r.pace?' · @'+esc(r.pace)+'/km':'')+(r.fc?' · FC '+r.fc:'')+(r.rpe?' · RPE '+r.rpe:'')+'</div>'; });
+    c.otros.gym.forEach(function(g){ html+='<div style="font-size:13px;padding:6px 8px;background:#F1EFFC;border-radius:8px;margin-bottom:4px">💪 '+esc(g.tipo||"Gimnasio")+(g.dur?' · '+g.dur+' min':'')+'</div>'; });
+    c.otros.bici.forEach(function(b){ html+='<div style="font-size:13px;padding:6px 8px;background:#E6F1FB;border-radius:8px;margin-bottom:4px">🚲 Bici · '+(b.dist||0)+' km</div>'; });
+    c.otros.trek.forEach(function(t){ html+='<div style="font-size:13px;padding:6px 8px;background:#F3EDE8;border-radius:8px;margin-bottom:4px">🥾 Trekking · '+(t.dist||0)+' km</div>'; });
+    if(c.plan.length && c.kmP && c.runs.length) html+='<div style="font-size:12px;color:#555;margin-top:4px">Hiciste <strong>'+Math.round(c.kmR*10)/10+' de '+c.kmP+' km</strong> ('+Math.round(c.kmR/c.kmP*100)+'%).</div>';
+  } else if(c.plan.length && calSel<=tod()){
+    html+='<div style="font-size:12px;color:#888;margin-top:6px">Todavía no cargaste ningún entreno este día.</div>';
+  }
+  if(c.plan.length && !c.runs.length && calSel<=tod()) html+='<button class="btn btn-sm btn-p" style="margin-top:8px" onclick="calCargar(\''+calSel+'\')">🏃 Cargar el entreno de este día</button>';
+  if(!c.plan.length && !c.runs.length && !c.ev.length && !c.otros.gym.length && !c.otros.bici.length && !c.otros.trek.length) html+='<div style="font-size:12px;color:#888">Día libre.</div>';
+  el.innerHTML=html;
+}
+function calCargar(dS){
+  var p=calDay(dS).plan[0];
+  goTab("runs");
+  setTimeout(function(){
+    var set=function(id,v){ var e=document.getElementById(id); if(e&&v!=null&&v!=="") e.value=v; };
+    set("r-fe",dS); if(p){ set("r-ti",p.tipo); set("r-di",p.dist); set("r-pa",p.pace); }
+    var f=document.getElementById("r-di"); if(f) f.scrollIntoView({behavior:"smooth",block:"center"});
+  },250);
+}
+(function(){
+  var grid=document.getElementById("cal-grid");
+  if(grid){
+    var sm=document.createElement("div"); sm.id="cal-sum"; grid.parentNode.insertBefore(sm, grid.previousElementSibling);
+    var leg=grid.nextElementSibling;
+    if(leg) leg.innerHTML='<span>✅ Cumplido</span><span>🟡 A medias</span><span>❌ No hecho</span><span>🔄 Otra actividad</span><span>⏳ Hoy</span><span>➕ Extra</span><span>🏁 Carrera</span><span>💪 Gym</span><span>🚲 Bici</span><span>🥾 Trekking</span>';
+    var det=document.createElement("div"); det.id="cal-detail"; det.style.cssText="margin-top:12px;border-top:1px solid #f0ede8;padding-top:12px";
+    (leg||grid).parentNode.insertBefore(det,(leg||grid).nextSibling);
+  }
+  var st=document.createElement("style");
+  st.textContent=".cal2-grid{display:grid!important;grid-template-columns:repeat(7,1fr);gap:4px}"+
+    ".cal2{position:relative;min-height:62px;border:1px solid #eee;border-radius:8px;background:#fff;padding:3px 2px;display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;font:inherit;color:inherit;overflow:hidden}"+
+    ".cal2.off{border:none;background:none;cursor:default}.cal2.today{box-shadow:0 0 0 2px #1a1a1a inset}.cal2.sel{outline:2px solid #378ADD;outline-offset:1px}"+
+    ".cal2 .cn{font-size:12px;font-weight:700;align-self:flex-start;padding-left:3px;line-height:1.2}.cal2 .cs{position:absolute;top:2px;right:3px;font-size:10px}"+
+    ".cal2 .cl{font-size:9px;line-height:1.15;color:#444;text-align:center;display:flex;flex-direction:column}.cal2 .cl b{font-size:10px}.cal2 .ci{font-size:9px;line-height:1}"+
+    "@media(max-width:480px){.cal2{min-height:54px}.cal2 .cl{font-size:8px}}";
+  document.head.appendChild(st);
+  var _rCal=rCal; rCal=function(){ _rCal.apply(this,arguments); try{ rCalNuevo(); }catch(e){ console.warn(e); } };
+})();
+</script>
 </body>
 </html>
