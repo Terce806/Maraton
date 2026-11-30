@@ -16,6 +16,7 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import { getDatabase, ref, set, get, child } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+  import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
   // ▼▼▼ REEMPLAZÁ ESTE OBJETO CON TU firebaseConfig ▼▼▼
   const firebaseConfig = {
@@ -42,6 +43,16 @@
       const snap = await get(child(ref(db), path));
       return snap.exists() ? snap.val() : null;
     } catch(e) { console.warn("Firebase read error:", e); window._fbErr = String(e && e.message || e); return null; }
+  };
+  const auth = getAuth(app);
+  auth.languageCode = "es";
+  window._auth = {
+    signIn: (e, p) => signInWithEmailAndPassword(auth, e, p),
+    signUp: (e, p) => createUserWithEmailAndPassword(auth, e, p),
+    reset: (e) => sendPasswordResetEmail(auth, e),
+    signOut: () => signOut(auth),
+    onChange: (cb) => onAuthStateChanged(auth, cb),
+    user: () => auth.currentUser
   };
   window._fbReady = true;
   document.dispatchEvent(new Event("fb-ready"));
@@ -186,6 +197,7 @@ tr:last-child td{border-bottom:none;}tr:hover td{background:#fafaf8;}
 .ini-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px;}
 .ini-quick button{border:1px solid #e5e5e0;background:#fff;border-radius:12px;padding:10px 4px;font-size:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:60px;}
 .ini-quick button span{font-size:20px;}
+#btn-sync-firebase{display:none!important;}
 </style>
 </head>
 <body>
@@ -275,20 +287,20 @@ tr:last-child td{border-bottom:none;}tr:hover td{background:#fafaf8;}
         <text x="150" y="184" text-anchor="middle" fill="#00A3E0" font-size="5.5" font-family="Arial,sans-serif" letter-spacing="1" opacity=".7">11 . OCT . 2026</text>
       </svg>
     </div>
-    <h2 style="text-align:center;font-size:20px;font-weight:700;margin-bottom:6px">Marathon Tracker Pro</h2><p style="text-align:center;font-size:13px;color:#888;margin-bottom:24px">Ingresa para continuar</p>
+    <h2 style="text-align:center;font-size:20px;font-weight:700;margin-bottom:6px">Marathon Tracker Pro</h2><p style="text-align:center;font-size:13px;color:#888;margin-bottom:24px">Ingresá para continuar</p>
     <div class="msg-err" id="login-err"></div>
-    <div class="fld" style="margin-bottom:10px"><label>Usuario</label><input type="text" id="login-u" placeholder="tu_usuario" autocomplete="username"></div>
-    <div class="fld" style="margin-bottom:16px"><label>Contrasena</label><input type="password" id="login-p" placeholder="tu contrasena"></div>
+    <div class="fld" style="margin-bottom:10px"><label>Email</label><input type="text" id="login-u" placeholder="tu@email.com" autocomplete="username" autocapitalize="off" spellcheck="false"><div style="font-size:11px;color:#888;margin-top:4px">¿Antes entrabas con usuario? Escribí tu usuario y te ayudamos a pasarlo a email.</div></div>
+    <div class="fld" style="margin-bottom:16px"><label>Contraseña</label><input type="password" id="login-p" placeholder="tu contraseña" autocomplete="current-password"></div>
     <button class="btn btn-p btn-full" id="btn-entrar">Entrar</button>
     <div style="text-align:center;margin-top:12px">
       <button class="link-btn" id="btn-ir-reg">Crear cuenta nueva &rarr;</button>
     </div>
     <div style="text-align:center;margin-top:8px">
-      <button class="link-btn" id="btn-ir-reset" style="color:#888;font-size:12px">Olvide mi contrasena</button>
+      <button class="link-btn" id="btn-ir-reset" style="color:#888;font-size:12px">Olvidé mi contraseña</button>
     </div>
     <!-- Usuarios guardados -->
-    <div style="margin-top:16px;border-top:1px solid #f0ede8;padding-top:14px">
-      <div style="font-size:11px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Usuarios guardados en este dispositivo</div>
+    <div id="legacy-wrap" style="margin-top:16px;border-top:1px solid #f0ede8;padding-top:14px">
+      <div style="font-size:11px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Cuentas viejas en este dispositivo (falta pasarlas a email)</div>
       <div id="local-users-list" style="margin-bottom:10px"></div>
       <button class="btn btn-sm btn-full" id="btn-sync-firebase" style="background:#FAEEDA;color:#854F0B;border-color:#FAC775;font-size:12px;display:none">&#9729; Sincronizar usuarios a la nube</button>
       <div id="sync-msg" style="font-size:11px;color:#1D9E75;margin-top:6px;text-align:center;display:none"></div>
@@ -297,12 +309,13 @@ tr:last-child td{border-bottom:none;}tr:hover td{background:#fafaf8;}
   <div id="box-reg" class="login-box" style="display:none">
     <div style="font-size:36px;text-align:center;margin-bottom:12px">&#128100;</div>
     <h2 style="text-align:center;font-size:20px;font-weight:700;margin-bottom:6px">Crear cuenta</h2>
-    <p style="text-align:center;font-size:13px;color:#888;margin-bottom:24px">Los datos se guardan en este navegador</p>
+    <p style="text-align:center;font-size:13px;color:#888;margin-bottom:24px">Tus datos quedan guardados en la nube, protegidos con tu cuenta</p>
     <div class="msg-err" id="reg-err"></div>
     <div class="msg-ok" id="reg-ok"></div>
-    <div class="fld" style="margin-bottom:10px"><label>Usuario</label><input type="text" id="reg-u" placeholder="elige un usuario" autocomplete="off"></div>
-    <div class="fld" style="margin-bottom:10px"><label>Contrasena</label><input type="password" id="reg-p" placeholder="minimo 4 caracteres"></div>
-    <div class="fld" style="margin-bottom:16px"><label>Confirmar contrasena</label><input type="password" id="reg-p2" placeholder="repeti la contrasena"></div>
+    <div class="fld" style="margin-bottom:10px"><label>Nombre</label><input type="text" id="reg-n" placeholder="cómo te llamás" autocomplete="given-name"></div>
+    <div class="fld" style="margin-bottom:10px"><label>Email</label><input type="email" id="reg-u" placeholder="tu@email.com" autocomplete="email"></div>
+    <div class="fld" style="margin-bottom:10px"><label>Contraseña</label><input type="password" id="reg-p" placeholder="mínimo 6 caracteres" autocomplete="new-password"></div>
+    <div class="fld" style="margin-bottom:16px"><label>Confirmar contraseña</label><input type="password" id="reg-p2" placeholder="repetí la contraseña" autocomplete="new-password"></div>
     <button class="btn btn-p btn-full" id="btn-crear">Crear cuenta</button>
     <div style="text-align:center;margin-top:16px"><button class="link-btn" id="btn-ir-login">&larr; Ya tengo cuenta</button></div>
   </div>
@@ -310,30 +323,44 @@ tr:last-child td{border-bottom:none;}tr:hover td{background:#fafaf8;}
   <!-- RESET BOX -->
   <div id="box-reset" class="login-box" style="display:none">
     <div style="font-size:28px;text-align:center;margin-bottom:10px">&#128273;</div>
-    <h2 style="text-align:center;font-size:18px;font-weight:700;margin-bottom:4px">Recuperar contrasena</h2>
-    <p style="text-align:center;font-size:12px;color:#888;margin-bottom:16px">Ingresa tu usuario y una nueva contrasena.</p>
+    <h2 style="text-align:center;font-size:18px;font-weight:700;margin-bottom:4px">Recuperar contraseña</h2>
+    <p style="text-align:center;font-size:12px;color:#888;margin-bottom:16px">Te mandamos un mail para elegir una contraseña nueva.</p>
     <div class="msg-err" id="reset-err"></div>
     <div class="msg-ok" id="reset-ok"></div>
     <div class="fld" style="margin-bottom:10px">
-      <label>Usuario</label>
-      <input type="text" id="reset-u" placeholder="tu_usuario" autocomplete="off">
+      <label>Email</label>
+      <input type="email" id="reset-u" placeholder="tu@email.com" autocomplete="email">
     </div>
-    <div class="fld" style="margin-bottom:10px">
+    <div class="fld" style="margin-bottom:10px;display:none">
       <label>Nueva contrasena</label>
       <input type="password" id="reset-p1" placeholder="minimo 4 caracteres">
     </div>
-    <div class="fld" style="margin-bottom:16px">
+    <div class="fld" style="margin-bottom:16px;display:none">
       <label>Confirmar contrasena</label>
       <input type="password" id="reset-p2" placeholder="repeti la contrasena">
     </div>
-    <button class="btn btn-p btn-full" id="btn-do-reset">Cambiar contrasena</button>
+    <button class="btn btn-p btn-full" id="btn-do-reset">Enviar mail</button>
     <div style="margin-top:10px;background:#E6F1FB;border-radius:8px;padding:10px;font-size:11px;color:#185FA5">
-      <strong>Nota:</strong> Los datos estan guardados solo en este navegador. Si usas el mismo usuario que creaste aca, podras cambiar la contrasena.
+      Si todavía entrabas con <strong>usuario</strong> (sin email), volvé al login, entrá con tu usuario y contraseña, y te pedimos el email para proteger tu cuenta.
     </div>
     <div style="text-align:center;margin-top:12px">
       <button class="link-btn" id="btn-reset-back" style="color:#888;font-size:12px">&larr; Volver al login</button>
     </div>
   </div><!-- /box-reset -->
+
+  <!-- PASAR CUENTA VIEJA A EMAIL -->
+  <div id="box-migrate" class="login-box" style="display:none">
+    <div style="font-size:30px;text-align:center;margin-bottom:8px">&#128274;</div>
+    <h2 style="text-align:center;font-size:18px;font-weight:700;margin-bottom:4px">Protegé tu cuenta</h2>
+    <p style="text-align:center;font-size:13px;color:#666;margin-bottom:14px">Hola <strong id="mig-user"></strong>. Desde ahora se entra con <strong>email</strong> y tus datos quedan protegidos: solo vos podés verlos. Se pasan todos tus datos, no se pierde nada. Es una sola vez.</p>
+    <div class="msg-err" id="mig-err"></div>
+    <div class="fld" style="margin-bottom:10px"><label>Tu email</label><input type="email" id="mig-email" placeholder="tu@email.com" autocomplete="email"></div>
+    <div class="fld" style="margin-bottom:6px"><label>Contraseña</label><input type="password" id="mig-p1" placeholder="mínimo 6 caracteres" autocomplete="new-password"></div>
+    <div class="fld" style="margin-bottom:4px"><label>Confirmar contraseña</label><input type="password" id="mig-p2" placeholder="repetí la contraseña" autocomplete="new-password"></div>
+    <div id="mig-pass-hint" style="font-size:11px;color:#888;margin-bottom:14px"></div>
+    <button class="btn btn-p btn-full" id="btn-migrar">Pasar mi cuenta</button>
+    <div style="text-align:center;margin-top:12px"><button class="link-btn" id="btn-mig-cancel" style="color:#888;font-size:12px">&larr; Volver</button></div>
+  </div>
 
 </div><!-- /login-screen -->
 
@@ -1551,7 +1578,8 @@ tr:last-child td{border-bottom:none;}tr:hover td{background:#fafaf8;}
 "use strict";
 // ── STORAGE ──
 var UK="mt_users";
-function dk(u){return "mt_data_"+u;}
+function dk(u){return window.CUID?"mt_data_uid_"+window.CUID:"mt_data_"+u;}
+function dataPath(){return window.CUID?"userdata/"+window.CUID:"data/"+CU;}
 function hp(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return(h>>>0).toString(36);}
 function getUsers(){try{var s=localStorage.getItem(UK);return s?JSON.parse(s):{};}catch(e){return{};}}
 function saveUsers(u){
@@ -1570,7 +1598,7 @@ function saveD(){
   if(window._fbReady && CU){
     var ss=document.getElementById("sync-status");
     if(ss)ss.textContent="Sincronizando...";
-    window._fbSet("data/"+CU, D).then(function(ok){
+    window._fbSet(dataPath(), D).then(function(ok){
       if(ss)ss.textContent=ok?"Sincronizado ☁":"Sin conexion - guardado local";
       if(ok)setTimeout(function(){if(ss)ss.textContent="";},3000);
     });
@@ -1667,7 +1695,7 @@ async function doLogin(){
   loadD();
   if(window._fbReady){
     try{
-      var cloudData=await window._fbGet("data/"+CU);
+      var cloudData=await window._fbGet(dataPath());
       if(cloudData){
         var localRuns=(D.runs||[]).length;
         var cloudRuns=(cloudData.runs||[]).length;
@@ -1676,10 +1704,10 @@ async function doLogin(){
         D = merged;
         try{localStorage.setItem(dk(CU),JSON.stringify(D));}catch(e){}
         // Always push merged result back to cloud
-        if(window._fbReady) window._fbSet("data/"+CU, D);
+        if(window._fbReady) window._fbSet(dataPath(), D);
       } else if(D.runs&&D.runs.length>0 && window._fbReady){
         // No cloud data but have local - push to cloud
-        window._fbSet("data/"+CU, D);
+        window._fbSet(dataPath(), D);
       }
     }catch(e){console.warn("Cloud data sync error:", e);}
   }
@@ -2885,17 +2913,17 @@ async function forceSyncFromCloud(){
     }
     // Sync user data
     if(CU){
-      var cloudData=await window._fbGet("data/"+CU);
+      var cloudData=await window._fbGet(dataPath());
       if(cloudData){
         D=deepMergeData(D, normalizeD(cloudData));
-        try{localStorage.setItem("mt_data_"+CU,JSON.stringify(D));}catch(e){}
-        if(window._fbReady) window._fbSet("data/"+CU, D);
+        try{localStorage.setItem(dk(CU),JSON.stringify(D));}catch(e){}
+        if(window._fbReady) window._fbSet(dataPath(), D);
         rDash();
         if(ss)ss.textContent="Datos actualizados ✓";
         setTimeout(function(){if(ss)ss.textContent="";},3000);
       } else {
         // Push local to cloud
-        await window._fbSet("data/"+CU, D);
+        await window._fbSet(dataPath(), D);
         if(ss)ss.textContent="Datos subidos a nube ✓";
         setTimeout(function(){if(ss)ss.textContent="";},3000);
       }
@@ -5316,6 +5344,215 @@ function rInicio(){
   document.addEventListener("keydown",function(e){ if(e.key==="Escape") closeDrawer(); });
   var _ST=ST; ST=function(id,btn){ _ST(id,btn); markDrawer(); window.scrollTo(0,0); };
   var _rDash3=rDash; rDash=function(){ _rDash3.apply(this,arguments); try{ rInicio(); }catch(e){ console.warn(e); } };
+})();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// LOGIN SEGURO (Firebase Authentication con email y contraseña)
+// Las cuentas viejas (usuario + contraseña) se pasan una sola vez a email.
+// Los datos nuevos viven en userdata/<uid>, que solo puede leer su dueño.
+// ═══════════════════════════════════════════════════════════
+window.CUID = "";
+var migrating = null;   // {u, p} mientras se pasa una cuenta vieja
+var entering = false;
+
+function authErr(e){
+  var c=(e&&e.code)||"";
+  if(/invalid-credential|wrong-password|user-not-found/.test(c)) return "Email o contraseña incorrectos.";
+  if(/invalid-email/.test(c)) return "Ese email no es válido.";
+  if(/email-already-in-use/.test(c)) return "Ya existe una cuenta con ese email.";
+  if(/weak-password/.test(c)) return "La contraseña tiene que tener al menos 6 caracteres.";
+  if(/too-many-requests/.test(c)) return "Demasiados intentos. Esperá unos minutos.";
+  if(/network/.test(c)) return "Sin conexión. Revisá internet.";
+  if(/operation-not-allowed|configuration-not-found/.test(c)) return "Falta activar el login con email en Firebase (Authentication → Email/Password).";
+  return (e&&e.message)||"Error inesperado.";
+}
+function showErr(id,msg){ var el=document.getElementById(id); if(!el) return; el.textContent=msg; el.style.display=msg?"block":"none"; }
+function showOk(id,msg){ var el=document.getElementById(id); if(!el) return; el.textContent=msg; el.style.display=msg?"block":"none"; }
+function busy(btnId,on,txt){ var b=document.getElementById(btnId); if(!b) return; if(on){ b.dataset.t=b.textContent; b.textContent=txt||"Un momento..."; b.disabled=true; } else { b.textContent=b.dataset.t||b.textContent; b.disabled=false; } }
+function waitAuth(){ return new Promise(function(res){ if(window._auth) return res(); document.addEventListener("fb-ready",function(){ res(); },{once:true}); setTimeout(res,6000); }); }
+
+function showBox(id){
+  ["box-login","box-reg","box-reset","box-migrate"].forEach(function(b){ var el=document.getElementById(b); if(el) el.style.display=(b===id)?"block":"none"; });
+  ["login-err","reg-err","reg-ok","reset-err","reset-ok","mig-err"].forEach(function(x){ showErr(x,""); });
+}
+showLogin=function(){ showBox("box-login"); };
+showReg=function(){ showBox("box-reg"); };
+showReset=function(){ showBox("box-reset"); var u=gv("login-u").trim(); if(u.indexOf("@")>0) document.getElementById("reset-u").value=u; };
+backToLogin=function(){ showBox("box-login"); };
+
+// ── Entrar a la app con una cuenta de Firebase ──
+async function enterApp(user, nombre){
+  if(entering) return; entering=true;
+  try{
+    window.CUID=user.uid;
+    CU=nombre || localStorage.getItem("mt_uname_"+user.uid) || (user.email||"").split("@")[0];
+    try{ localStorage.setItem("mt_uname_"+user.uid, CU); }catch(e){}
+    loadD();
+    var cloud=await window._fbGet("userdata/"+user.uid);
+    if(cloud){
+      D=deepMergeData(D, normalizeD(cloud));
+      try{ localStorage.setItem(dk(CU),JSON.stringify(D)); }catch(e){}
+    }
+    if(cloud || (D.runs&&D.runs.length)) window._fbSet("userdata/"+user.uid, D);
+    document.getElementById("login-screen").style.display="none";
+    document.getElementById("app-screen").style.display="block";
+    document.querySelectorAll("input[type=date]").forEach(function(i){ if(!i.value) i.value=tod(); });
+    var n=new Date(); calY=n.getFullYear(); calM=n.getMonth();
+    updHdr(); rDash(); populateZapa(); loadRaces();
+    try{ goTab("inicio"); }catch(e){}
+  } finally { entering=false; }
+}
+
+// ── Login ──
+doLogin=async function(){
+  var u=gv("login-u").trim(), p=gv("login-p");
+  showErr("login-err","");
+  if(!u||!p){ showErr("login-err","Completá email y contraseña."); return; }
+  busy("btn-entrar",true,"Verificando...");
+  await waitAuth();
+  try{
+    if(u.indexOf("@")>0){
+      if(!window._auth) throw {message:"No se pudo conectar con la nube. Revisá internet."};
+      var cred=await window._auth.signIn(u,p);
+      await enterApp(cred.user);
+    } else {
+      await legacyLogin(u,p);
+    }
+  }catch(e){ showErr("login-err",authErr(e)); }
+  busy("btn-entrar",false);
+};
+
+// Cuenta vieja: se verifica la contraseña como antes y se ofrece pasarla a email
+async function legacyLogin(u,p){
+  var users=getUsers();
+  if(window._fbReady){ var cu=await window._fbGet("users"); if(cu){ Object.keys(cu).forEach(function(k){ users[k]=cu[k]; }); try{ localStorage.setItem(UK,JSON.stringify(users)); }catch(e){} } }
+  if(users[u]==="migrado") throw {message:"Esta cuenta ya se pasó al login seguro. Entrá con tu email."};
+  if(!users[u] || users[u]!==hp(p)) throw {message:"Usuario o contraseña incorrectos."};
+  migrating={u:u,p:p};
+  showBox("box-migrate");
+  document.getElementById("mig-user").textContent=u;
+  var p1=document.getElementById("mig-p1"), p2=document.getElementById("mig-p2");
+  if(p.length>=6){ p1.value=p; p2.value=p; document.getElementById("mig-pass-hint").textContent="Dejamos tu contraseña actual. Podés cambiarla si querés."; }
+  else { p1.value=""; p2.value=""; document.getElementById("mig-pass-hint").textContent="Tu contraseña actual es corta: elegí una nueva de al menos 6 caracteres."; }
+  document.getElementById("mig-email").focus();
+}
+
+async function doMigrate(){
+  if(!migrating){ showLogin(); return; }
+  var email=gv("mig-email").trim(), p1=gv("mig-p1"), p2=gv("mig-p2");
+  showErr("mig-err","");
+  if(email.indexOf("@")<1){ showErr("mig-err","Ingresá un email válido."); return; }
+  if(p1.length<6){ showErr("mig-err","La contraseña tiene que tener al menos 6 caracteres."); return; }
+  if(p1!==p2){ showErr("mig-err","Las contraseñas no coinciden."); return; }
+  busy("btn-migrar",true,"Pasando tu cuenta...");
+  try{
+    await waitAuth();
+    if(!window._auth) throw {message:"No se pudo conectar con la nube. Revisá internet."};
+    var u=migrating.u;
+    // 1. juntar los datos viejos: los de la nube + los de este dispositivo
+    var local=null; try{ var ls=localStorage.getItem("mt_data_"+u); local=ls?normalizeD(JSON.parse(ls)):null; }catch(e){}
+    var cloud=await window._fbGet("data/"+u);
+    var data=deepMergeData(local, cloud?normalizeD(cloud):null) || emptyD();
+    data=normalizeD(data);
+    // 2. crear la cuenta segura (o entrar si ya se había creado en otro intento)
+    var cred;
+    try{ cred=await window._auth.signUp(email,p1); }
+    catch(e){ if(/email-already-in-use/.test(e.code||"")) cred=await window._auth.signIn(email,p1); else throw e; }
+    var uid=cred.user.uid;
+    // 3. copiar los datos al lugar protegido, sin pisar lo que ya hubiera
+    var prev=await window._fbGet("userdata/"+uid);
+    if(prev) data=deepMergeData(data, normalizeD(prev));
+    var ok=await window._fbSet("userdata/"+uid, data);
+    if(!ok) throw {message:"Tu cuenta se creó, pero Firebase no dejó guardar los datos. Falta actualizar las Reglas de la base (paso 2 de la guía). Después tocá de nuevo 'Pasar mi cuenta'."};
+    try{ localStorage.setItem("mt_data_uid_"+uid, JSON.stringify(data)); localStorage.setItem("mt_uname_"+uid, u); }catch(e){}
+    // 4. marcar la cuenta vieja como pasada (sin guardar el email en ningún lado público)
+    await window._fbSet("users/"+u, "migrado");
+    var lu=getUsers(); lu[u]="migrado"; try{ localStorage.setItem(UK,JSON.stringify(lu)); }catch(e){}
+    migrating=null;
+    await enterApp(cred.user, u);
+    setTimeout(function(){ alert("¡Listo! Tu cuenta ya está protegida.\n\nDesde ahora entrás con:\n"+email+"\n\nTodos tus datos se pasaron."); },300);
+  }catch(e){ showErr("mig-err",authErr(e)); }
+  busy("btn-migrar",false);
+}
+
+// ── Crear cuenta ──
+doRegister=async function(){
+  var nombre=gv("reg-n").trim(), email=gv("reg-u").trim(), p=gv("reg-p"), p2=gv("reg-p2");
+  showErr("reg-err",""); showOk("reg-ok","");
+  if(email.indexOf("@")<1){ showErr("reg-err","Ingresá un email válido."); return; }
+  if(p.length<6){ showErr("reg-err","La contraseña tiene que tener al menos 6 caracteres."); return; }
+  if(p!==p2){ showErr("reg-err","Las contraseñas no coinciden."); return; }
+  busy("btn-crear",true,"Creando...");
+  try{
+    await waitAuth();
+    if(!window._auth) throw {message:"No se pudo conectar con la nube. Revisá internet."};
+    var cred=await window._auth.signUp(email,p);
+    var d=emptyD(); if(nombre) d.cfg.nombre=nombre;
+    await window._fbSet("userdata/"+cred.user.uid, d);
+    await enterApp(cred.user, nombre?nombre.split(" ")[0]:"");
+  }catch(e){ showErr("reg-err",authErr(e)); }
+  busy("btn-crear",false);
+};
+
+// ── Recuperar contraseña: llega un mail ──
+doReset=async function(){
+  var email=gv("reset-u").trim();
+  showErr("reset-err",""); showOk("reset-ok","");
+  if(email.indexOf("@")<1){ showErr("reset-err","Ingresá el email de tu cuenta. Si todavía entrás con usuario, entrá primero y pasá tu cuenta a email."); return; }
+  busy("btn-do-reset",true,"Enviando...");
+  try{
+    await waitAuth();
+    await window._auth.reset(email);
+    showOk("reset-ok","Si ese email tiene cuenta, te llegó un mail para elegir una contraseña nueva. Revisá también el spam.");
+  }catch(e){ showErr("reset-err",authErr(e)); }
+  busy("btn-do-reset",false);
+};
+
+// ── Salir ──
+var _oldLogout=doLogout;
+doLogout=function(){
+  try{ if(window._auth) window._auth.signOut(); }catch(e){}
+  window.CUID=""; _oldLogout();
+};
+
+// La subida masiva de usuarios viejos ya no se usa (podía pisar cuentas ya pasadas)
+syncLocalToFirebase=async function(){};
+
+// Lista de cuentas viejas guardadas en este dispositivo (solo las que falta pasar)
+showLocalUsers=function(){
+  var wrap=document.getElementById("legacy-wrap"), el=document.getElementById("local-users-list");
+  if(!el||!wrap) return;
+  var users=getUsers(), keys=Object.keys(users).filter(function(k){ return users[k]!=="migrado"; });
+  if(!keys.length){ wrap.style.display="none"; return; }
+  wrap.style.display="block";
+  el.innerHTML=keys.map(function(u){ return '<button class="btn btn-sm" style="margin:0 6px 6px 0" onclick="document.getElementById(\'login-u\').value=\''+esc(u).replace(/'/g,"\\'")+'\';document.getElementById(\'login-p\').focus()">👤 '+esc(u)+'</button>'; }).join("");
+};
+
+// ── Arranque: si ya había sesión iniciada, entra solo ──
+(function(){
+  function hook(){
+    if(!window._auth) return;
+    window._auth.onChange(function(user){
+      if(user && !migrating && document.getElementById("app-screen").style.display!=="block") enterApp(user);
+    });
+  }
+  if(window._auth) hook(); else document.addEventListener("fb-ready",hook,{once:true});
+  ["btn-entrar","btn-crear","btn-do-reset","btn-ir-reg","btn-ir-login","btn-reset-back","btn-ir-reset"].forEach(function(id){
+    var b=document.getElementById(id); if(!b) return;
+    var c=b.cloneNode(true); b.parentNode.replaceChild(c,b);
+  });
+  document.getElementById("btn-entrar").addEventListener("click",doLogin);
+  document.getElementById("btn-crear").addEventListener("click",doRegister);
+  document.getElementById("btn-do-reset").addEventListener("click",doReset);
+  document.getElementById("btn-ir-reg").addEventListener("click",showReg);
+  document.getElementById("btn-ir-login").addEventListener("click",showLogin);
+  document.getElementById("btn-reset-back").addEventListener("click",backToLogin);
+  document.getElementById("btn-ir-reset").addEventListener("click",showReset);
+  document.getElementById("btn-migrar").addEventListener("click",doMigrate);
+  document.getElementById("btn-mig-cancel").addEventListener("click",function(){ migrating=null; showLogin(); });
+  showLocalUsers();
 })();
 </script>
 </body>
