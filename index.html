@@ -1562,6 +1562,10 @@ input[type=checkbox]{-webkit-appearance:checkbox!important;appearance:auto!impor
     <div class="sttl">&#128276; Avisos en el celular</div>
     <div id="av-body"></div>
   </div>
+  <div class="card" style="border-left:4px solid #FC4C02">
+    <div class="sttl">&#8986; Strava</div>
+    <div id="stv-body"></div>
+  </div>
   <div class="card c-rd">
     <div class="sttl">Zonas de FC</div>
     <div id="zt"><div style="font-size:13px;color:#aaa">Ingresa tu FC maxima para ver las zonas.</div></div>
@@ -6215,6 +6219,134 @@ async function rAvisos(){
   function irA(url){ try{ var t=new URL(url,location.href).searchParams.get("tab"); if(t&&document.getElementById("tab-"+t)) goTab(t); }catch(e){} }
   if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("message",function(e){ if(e.data&&e.data.type==="goTab") irA(e.data.url); });
   var _enter=enterApp; enterApp=async function(){ await _enter.apply(this,arguments); if(location.search.indexOf("tab=")>=0){ irA(location.href); history.replaceState(null,"",location.pathname); } };
+})();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// STRAVA: los entrenos entran solos (running, bici, caminatas y gimnasio)
+// ═══════════════════════════════════════════════════════════
+async function stPost(body){
+  body.idToken=await avToken();
+  var r=await fetch("/api/strava",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  var j=await r.json().catch(function(){ return {}; });
+  if(!r.ok) throw new Error(j.error||("Error "+r.status));
+  return j;
+}
+function stTipoRun(a){
+  var n=(a.nombre||"").toLowerCase();
+  var pl=(D.plan||[]).filter(function(p){ return p.fecha===a.fecha && p.tipo!=="Descanso"; })[0];
+  if(pl && pl.tipo && pl.tipo!=="Long run") return pl.tipo;
+  if(/carrera|race|marat|10k|21k|5k/.test(n) && /carrera|race|marat/.test(n)) return "Competencia";
+  if(/series|interval|pasadas|x\s?\d|\dx/.test(n)) return "Interval training";
+  if(/tempo|umbral/.test(n)) return "Tempo run";
+  if(/fartlek/.test(n)) return "Fartlek";
+  if(/progres/.test(n)) return "Progresivo";
+  if(/cuesta|colina/.test(n)) return "Serie colinas";
+  if(/regen|recuper/.test(n)) return "Regenerativo";
+  if(pl && pl.tipo==="Long run") return "Long run";
+  return a.km>=16 ? "Long run" : "Rodaje facil";
+}
+function stMerge(lista){
+  var n={run:0,bici:0,trek:0,gym:0};
+  function buscar(arr,a){
+    var hit=null;
+    arr.forEach(function(x){ if(x.stravaId===a.stravaId) hit=x; });
+    if(hit) return {x:hit,nuevo:false};
+    arr.forEach(function(x){ if(!hit && !x.stravaId && x.fecha===a.fecha && (!a.km || !x.dist || Math.abs((x.dist||0)-a.km)<=Math.max(0.5,a.km*0.12))) hit=x; });
+    return {x:hit,nuevo:false,manual:!!hit};
+  }
+  function completar(x,campos){ Object.keys(campos).forEach(function(k){ if((x[k]==null||x[k]==="") && campos[k]!=null) x[k]=campos[k]; }); }
+  lista.forEach(function(a){
+    if(!a.fecha) return;
+    if(a.clase==="run"){
+      var campos={nom:a.nombre,dist:a.km,dur:a.min,cal:a.cal,fc:a.fc,fcmax:a.fcmax,pace:calcPace(a.km,a.min),cad:a.cadencia,dsn:a.desnivel,tmp:a.temp,pow:a.potencia,vmax:a.velMaxKmh,surf:a.trail?"trail":a.cinta?"cinta":"exterior"};
+      var b=buscar(D.runs,a);
+      if(b.x){ b.x.stravaId=a.stravaId; completar(b.x,campos); }
+      else { D.runs.unshift(Object.assign({id:uid(),fecha:a.fecha,tipo:stTipoRun(a),stravaId:a.stravaId,notas:"Importado de Strava"},campos)); n.run++; }
+    } else if(a.clase==="bici"){
+      D.bici=D.bici||[];
+      var c2={nom:a.nombre,dist:a.km,dur:a.min,cal:a.cal,fc:a.fc,fcmax:a.fcmax,velAvg:a.velKmh,velMax:a.velMaxKmh,cad:a.cadencia,pow:a.potencia,dsn:a.desnivel,tmp:a.temp};
+      var b2=buscar(D.bici,a);
+      if(b2.x){ b2.x.stravaId=a.stravaId; completar(b2.x,c2); } else { D.bici.unshift(Object.assign({id:uid(),fecha:a.fecha,tipo:a.indoor?"Indoor / Rollers":"Ruta",stravaId:a.stravaId,notas:"Importado de Strava"},c2)); n.bici++; }
+    } else if(a.clase==="trek"){
+      D.trekking=D.trekking||[];
+      var c3={nom:a.nombre,dist:a.km,dur:a.min,cal:a.cal,fc:a.fc,fcmax:a.fcmax,dsn:a.desnivel,tmp:a.temp};
+      var b3=buscar(D.trekking,a);
+      if(b3.x){ b3.x.stravaId=a.stravaId; completar(b3.x,c3); } else { D.trekking.unshift(Object.assign({id:uid(),fecha:a.fecha,tipo:a.caminata?"Caminata urbana":"Senderismo",stravaId:a.stravaId,notas:"Importado de Strava"},c3)); n.trek++; }
+    } else if(a.clase==="gym"){
+      D.gym=D.gym||[];
+      var g=null; D.gym.forEach(function(x){ if(x.stravaId===a.stravaId || (!x.stravaId && x.fecha===a.fecha)) g=x; });
+      if(g){ g.stravaId=a.stravaId; if(!g.dur) g.dur=Math.round(a.min); if(!g.cal) g.cal=a.cal; }
+      else { D.gym.unshift({id:uid(),fecha:a.fecha,tipo:"Funcional",dur:Math.round(a.min),cal:a.cal,nota:"Importado de Strava: "+(a.nombre||""),exs:[],stravaId:a.stravaId}); n.gym++; }
+    }
+  });
+  ["runs","bici","trekking","gym"].forEach(function(k){ (D[k]||[]).sort(function(a,b){ return a.fecha<b.fecha?1:-1; }); });
+  return n;
+}
+async function stSync(manual){
+  var st=D.cfg.strava||{};
+  if(!st.conectado && !manual) return;
+  if(manual) setSt("stv-st","Trayendo tus actividades de Strava...","info");
+  try{
+    var after = st.ultima ? Math.floor(new Date(st.ultima).getTime()/1000) - 3*86400 : Math.floor(Date.now()/1000) - 60*86400;
+    var r=await stPost({action:"sync",after:after});
+    if(!r.conectado){ D.cfg.strava={conectado:false}; saveD(); if(manual) setSt("stv-st","Strava no está conectado. Tocá Conectar.","err"); rStrava(); return; }
+    var n=stMerge(r.actividades||[]);
+    D.cfg.strava=Object.assign({},st,{conectado:true,ultima:new Date().toISOString()});
+    saveD();
+    var tot=n.run+n.bici+n.trek+n.gym;
+    if(manual) setSt("stv-st",tot?"✅ Importé "+tot+" actividades nuevas: "+[n.run&&n.run+" de running",n.bici&&n.bici+" de bici",n.trek&&n.trek+" caminatas",n.gym&&n.gym+" de gimnasio"].filter(Boolean).join(", ")+".":"Ya estaba todo al día ✓","ok");
+    if(tot){ try{ rInicio(); }catch(e){} try{ rRuns(); }catch(e){} }
+    rStrava();
+  }catch(e){ if(manual) setSt("stv-st",esc(e.message),"err"); else console.warn("strava:",e); }
+}
+async function stConectar(){
+  try{ setSt("stv-st","Abriendo Strava...","info"); var r=await stPost({action:"start"}); location.href=r.url; }
+  catch(e){ setSt("stv-st",esc(e.message),"err"); }
+}
+async function stDesconectar(){
+  if(!confirm("¿Desconectar Strava? Las actividades que ya se importaron quedan guardadas.")) return;
+  try{ await stPost({action:"disconnect"}); D.cfg.strava={conectado:false}; saveD(); setSt("stv-st","Strava desconectado.","info"); }
+  catch(e){ setSt("stv-st",esc(e.message),"err"); }
+  rStrava();
+}
+function rStrava(){
+  var el=document.getElementById("stv-body"); if(!el) return;
+  var st=D.cfg.strava||{};
+  var html='';
+  if(st.conectado){
+    html+='<div style="font-size:13px;margin-bottom:8px"><span class="badge b-gr">Conectado</span>'+(st.atleta?' como <strong>'+esc(st.atleta)+'</strong>':'')+(st.ultima?' · última sincronización '+fD(st.ultima.slice(0,10))+' '+st.ultima.slice(11,16):'')+'</div>';
+    html+='<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-p" onclick="stSync(true)">🔄 Sincronizar ahora</button><button class="btn" style="color:#E24B4A;border-color:#F7C1C1" onclick="stDesconectar()">Desconectar</button></div>';
+    html+='<div style="font-size:11px;color:#888;margin-top:8px">Cada vez que abrís la app se traen solas las actividades nuevas: running a Entrenos (con el tipo de tu Plan), bici, caminatas/trekking y gimnasio. Si ya habías cargado ese entreno a mano, se completa con los datos de Strava, sin duplicar.</div>';
+  } else {
+    html+='<p style="font-size:12px;color:#666;margin-bottom:10px">Conectá tu cuenta y tus entrenos entran solos: distancia, tiempo, ritmo, frecuencia cardíaca, cadencia y desnivel.</p>';
+    html+='<button class="btn" style="background:#FC4C02;color:#fff;border-color:#FC4C02;font-weight:700" onclick="stConectar()">Conectar con Strava</button>';
+  }
+  html+='<div id="stv-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div>';
+  el.innerHTML=html;
+}
+(function(){
+  var _rp2=rPerfil; rPerfil=function(){ _rp2.apply(this,arguments); try{ rStrava(); }catch(e){} };
+  var lastSync=0;
+  var _ri2=rInicio; rInicio=function(){ _ri2.apply(this,arguments);
+    var st=D.cfg&&D.cfg.strava; if(!st||!st.conectado||!window._auth||!window._auth.user()) return;
+    if(Date.now()-lastSync<30*60000) return; lastSync=Date.now(); stSync(false);
+  };
+  // vuelta desde Strava
+  var _enter2=enterApp; enterApp=async function(){
+    var q=new URLSearchParams(location.search), r=q.get("strava");
+    await _enter2.apply(this,arguments);
+    if(!r) return;
+    history.replaceState(null,"",location.pathname);
+    try{ goTab("perfil"); }catch(e){}
+    var msg={ok:"✅ Strava conectado. Trayendo tus actividades...",cancelado:"Cancelaste la conexión con Strava.",sinpermiso:"Para importar entrenos tenés que dejar tildado el permiso de ver tus actividades.",vencido:"Tardó demasiado. Probá conectar de nuevo.",error:"No se pudo conectar con Strava. Probá de nuevo."}[r]||"";
+    if(r==="ok"){
+      D.cfg.strava={conectado:true}; saveD();
+      try{ var s=await stPost({action:"status"}); if(s.atleta) D.cfg.strava.atleta=s.atleta.nombre; }catch(e){}
+      rStrava(); setTimeout(function(){ document.getElementById("stv-body").scrollIntoView({behavior:"smooth",block:"center"}); setSt("stv-st",msg,"ok"); stSync(true); },400);
+    } else { rStrava(); setTimeout(function(){ document.getElementById("stv-body").scrollIntoView({behavior:"smooth",block:"center"}); setSt("stv-st",msg,"err"); },400); }
+  };
 })();
 </script>
 </body>
