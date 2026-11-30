@@ -34,13 +34,13 @@
   // Expose Firebase functions to window so the rest of the app can use them
   window._fbSet = async function(path, data) {
     try { await set(ref(db, path), data); return true; }
-    catch(e) { console.warn("Firebase write error:", e); return false; }
+    catch(e) { console.warn("Firebase write error:", e); window._fbErr = String(e && e.message || e); return false; }
   };
   window._fbGet = async function(path) {
     try {
       const snap = await get(child(ref(db), path));
       return snap.exists() ? snap.val() : null;
-    } catch(e) { console.warn("Firebase read error:", e); return null; }
+    } catch(e) { console.warn("Firebase read error:", e); window._fbErr = String(e && e.message || e); return null; }
   };
   window._fbReady = true;
   document.dispatchEvent(new Event("fb-ready"));
@@ -1618,7 +1618,7 @@ async function doLogin(){
   btn.textContent="Entrar";btn.disabled=false;
 
   if(!users[u]||users[u]!==hp(p)){
-    err.textContent="Usuario o contrasena incorrectos"+(foundInCloud?"":" (sin conexion a nube)");
+    err.textContent=(!foundInCloud && /permission/i.test(window._fbErr||""))?"La nube (Firebase) está bloqueando el acceso, así que solo puedo usar los usuarios guardados en este dispositivo. Si la contraseña es correcta, hay que reabrir Firebase (Reglas).":"Usuario o contrasena incorrectos"+(foundInCloud?"":" (sin conexion a nube)");
     err.style.display="block";
     return;
   }
@@ -1809,7 +1809,7 @@ async function syncLocalToFirebase(){
     if(msg){msg.style.color="#1D9E75";msg.textContent="Sincronizado! Ahora podes entrar desde cualquier dispositivo.";}
     if(btn){btn.textContent="Sincronizado &#9729;";}
   } else {
-    if(msg){msg.style.color="#E24B4A";msg.textContent="Error parcial. Verifica tu conexion.";}
+    if(msg){msg.style.color="#E24B4A";msg.textContent=/permission/i.test(window._fbErr||"")?"Firebase rechazó el acceso (permiso denegado). Hay que actualizar las Reglas de la base de datos.":"Error parcial. Verifica tu conexion.";}
     if(btn){btn.disabled=false;btn.textContent="Reintentar";}
   }
 }
