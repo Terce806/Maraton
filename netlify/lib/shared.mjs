@@ -9,7 +9,7 @@ export const store = () => getStore("avisos");
 export function setupPush() {
   const pub = process.env.VAPID_PUBLIC_KEY, priv = process.env.VAPID_PRIVATE_KEY;
   if (!pub || !priv) throw new Error("Faltan las claves VAPID en Netlify (Environment variables).");
-  webpush.setVapidDetails("https://marathon-terce.netlify.app", pub, priv);
+  webpush.setVapidDetails("https://marathon-terce.netlify.app", pub.trim(), priv.trim());
   return webpush;
 }
 
@@ -25,12 +25,15 @@ export async function uidFromToken(idToken) {
 }
 
 // Manda un aviso a todos los celulares de una cuenta; borra los que ya no existen
-export async function sendToUser(wp, rec, payload) {
+export async function sendToUser(wp, rec, payload, errores) {
   const vivos = [];
   let ok = 0;
   for (const sub of rec.subs || []) {
-    try { await wp.sendNotification(sub, JSON.stringify(payload), { TTL: 3600 }); vivos.push(sub); ok++; }
-    catch (e) { if (e.statusCode !== 404 && e.statusCode !== 410) vivos.push(sub); }
+    try { await wp.sendNotification(sub, JSON.stringify(payload), { TTL: 3600, urgency: "normal" }); vivos.push(sub); ok++; }
+    catch (e) {
+      if (errores) errores.push(`${new URL(sub.endpoint).host}: ${e.statusCode || ""} ${(e.body || e.message || "").toString().slice(0, 160)}`);
+      if (e.statusCode !== 404 && e.statusCode !== 410) vivos.push(sub);
+    }
   }
   rec.subs = vivos;
   return ok;

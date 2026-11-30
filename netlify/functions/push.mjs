@@ -1,7 +1,16 @@
 // /api/push — guarda el celular, las preferencias y la agenda de cada cuenta. También manda un aviso de prueba.
 import { store, setupPush, uidFromToken, sendToUser } from "../lib/shared.mjs";
 
+const PUBLICA = "BMr9tNdx-NALfaTwoSGHhAm9MzLGtZWCnuXRWQ1V1aC4MYhIcwVgqdo6BUu_NFJ3Mn_MDx9PH6qR19Gg6Lo1wL8";
+
 export default async (req) => {
+  if (req.method === "GET") {
+    // diagnóstico sin datos privados: ¿están las claves y funciona el guardado?
+    const pub = (process.env.VAPID_PUBLIC_KEY || "").trim(), priv = (process.env.VAPID_PRIVATE_KEY || "").trim();
+    let guardado = false;
+    try { const s = store(); await s.set("_diag", String(Date.now())); guardado = !!(await s.get("_diag")); } catch (e) { guardado = "error: " + e.message; }
+    return Response.json({ clavePublica: pub ? (pub === PUBLICA ? "ok" : "no coincide con la de la app") : "falta", clavePrivada: priv ? (priv.length === 43 ? "ok" : "largo raro: " + priv.length) : "falta", guardado });
+  }
   if (req.method !== "POST") return new Response("Método no permitido", { status: 405 });
   let body;
   try { body = await req.json(); } catch { return Response.json({ error: "Pedido inválido" }, { status: 400 }); }
@@ -21,18 +30,18 @@ export default async (req) => {
   if (body.agenda) rec.agenda = body.agenda;
   rec.updated = new Date().toISOString();
 
-  let enviados = null;
+  let enviados = null; const errores = [];
   if (body.test) {
     try {
       const wp = setupPush();
-      enviados = await sendToUser(wp, rec, { title: "🔔 ¡Los avisos funcionan!", body: "Te vamos a avisar del agua, las comidas y el entreno.", url: "/" });
+      enviados = await sendToUser(wp, rec, { title: "🔔 ¡Los avisos funcionan!", body: "Te vamos a avisar del agua, las comidas y el entreno.", url: "/" }, errores);
     } catch (e) {
       await s.setJSON(uid, rec);
       return Response.json({ error: e.message }, { status: 500 });
     }
   }
   await s.setJSON(uid, rec);
-  return Response.json({ ok: true, celulares: (rec.subs || []).length, enviados });
+  return Response.json({ ok: true, celulares: (rec.subs || []).length, enviados, errores });
 };
 
 export const config = { path: "/api/push" };
