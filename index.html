@@ -164,6 +164,27 @@ tr:last-child td{border-bottom:none;}tr:hover td{background:#fafaf8;}
 @keyframes petSway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
 @keyframes petZz{0%,100%{opacity:.2;transform:translateY(0)}50%{opacity:1;transform:translateY(-6px)}}
 @media (prefers-reduced-motion:reduce){.pet-body,.pet-zz{animation:none}}
+.nav{display:none!important;}
+.menu-btn{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:8px;width:42px;height:42px;font-size:20px;cursor:pointer;flex:none;margin-right:4px;}
+.topbar{justify-content:flex-start;}
+.topbar>div:last-child{margin-left:auto;}
+.drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s;z-index:998;}
+.drawer-bg.open{opacity:1;pointer-events:auto;}
+.drawer{position:fixed;top:0;left:0;bottom:0;width:280px;max-width:86vw;background:#fff;z-index:999;transform:translateX(-102%);transition:transform .22s ease;overflow-y:auto;box-shadow:4px 0 24px rgba(0,0,0,.15);}
+.drawer.open{transform:none;}
+.dr-g{font-size:10px;font-weight:700;color:#999;text-transform:uppercase;letter-spacing:.4px;padding:12px 16px 4px;}
+.dr-i{display:block;width:100%;text-align:left;border:none;background:none;padding:11px 16px;font-size:14px;cursor:pointer;color:#1a1a1a;min-height:44px;}
+.dr-i:hover{background:#f5f5f0;}.dr-i.on{background:#EEF4FB;color:#185FA5;font-weight:700;box-shadow:inset 3px 0 0 #378ADD;}
+.ini-pet{max-width:300px;margin:0 auto;aspect-ratio:1/1;background:linear-gradient(#EAF3FB,#F6FBF2);border-radius:24px;cursor:pointer;}
+.ini-bubble{background:#fff;border:1px solid #e5e5e0;border-radius:14px;padding:10px 14px;font-size:14px;text-align:center;margin:8px auto 10px;max-width:420px;}
+.ini-bars{display:flex;gap:10px;max-width:420px;margin:0 auto;}
+.ini-bars>div{flex:1;display:flex;align-items:center;gap:4px;font-size:13px;}
+.ib{flex:1;background:#f0ede8;border-radius:4px;height:8px;overflow:hidden}.ib i{display:block;height:100%;}
+.ini-rec{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e5e5e0;border-radius:12px;padding:10px 12px;margin-bottom:8px;}
+.ini-ic{font-size:22px;width:34px;text-align:center;flex:none;}
+.ini-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px;}
+.ini-quick button{border:1px solid #e5e5e0;background:#fff;border-radius:12px;padding:10px 4px;font-size:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:60px;}
+.ini-quick button span{font-size:20px;}
 </style>
 </head>
 <body>
@@ -318,8 +339,9 @@ tr:last-child td{border-bottom:none;}tr:hover td{background:#fafaf8;}
 <!-- APP -->
 <div id="app-screen" style="display:none">
 <div class="topbar">
+  <button class="menu-btn" onclick="openDrawer()" aria-label="Abrir menú">&#9776;</button>
   <div>
-    <h1 id="hd-r">&#127939; Marathon Tracker Pro</h1>
+    <h1 id="hd-r">&#127939; Marathon Tracker Pro</h1><div id="top-section" style="font-size:12px;opacity:.75;margin-top:1px"></div>
     <div id="sync-status" style="font-size:10px;opacity:.6;margin-top:1px"></div><button onclick="forceSyncFromCloud()" style="background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:6px;padding:3px 8px;font-size:10px;cursor:pointer;margin-top:2px" title="Recargar datos desde la nube">&#9729; Sync</button>
     <div id="hd-s" style="font-size:11px;opacity:.7"></div>
   </div>
@@ -332,7 +354,8 @@ tr:last-child td{border-bottom:none;}tr:hover td{background:#fafaf8;}
 </div>
 
 <nav class="nav">
-  <button class="nv on" onclick="ST('dash',this)">&#128202; Dashboard</button>
+  <button class="nv on" onclick="ST('inicio',this)">&#127968; Inicio</button>
+  <button class="nv" onclick="ST('dash',this)">&#128202; Dashboard</button>
   <button class="nv" onclick="ST('cocina',this)">&#127869; Cocina</button>
   <button class="nv" onclick="ST('mascota',this)">&#128062; Mascota</button>
   <button class="nv" onclick="ST('runs',this)">&#127939; Entrenos</button>
@@ -349,10 +372,24 @@ tr:last-child td{border-bottom:none;}tr:hover td{background:#fafaf8;}
   <button class="nv" onclick="ST('perfil',this)">&#128100; Perfil</button>
 </nav>
 
+<div id="drawer-bg" class="drawer-bg" onclick="closeDrawer()"></div>
+<aside id="drawer" class="drawer" aria-label="Menú">
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid #f0ede8">
+    <strong style="font-size:15px">&#127939; Marathon Tracker</strong>
+    <button class="db" onclick="closeDrawer()" aria-label="Cerrar menú" style="font-size:18px">&#x2715;</button>
+  </div>
+  <div id="drawer-list"></div>
+  <div id="drawer-foot" style="display:flex;gap:6px;flex-wrap:wrap;padding:14px 16px;border-top:1px solid #f0ede8;margin-top:8px"></div>
+</aside>
 <div class="main">
 
 <!-- DASHBOARD -->
-<div class="tab on" id="tab-dash">
+<!-- INICIO -->
+<div class="tab on" id="tab-inicio">
+  <div id="inicio-body" style="max-width:520px;margin:0 auto"></div>
+</div>
+
+<div class="tab" id="tab-dash">
   <div id="dash-pet"></div>
   <div id="dash-cocina"></div>
   <div id="dash-agua" style="font-size:13px;margin:-6px 0 14px;display:flex;align-items:center;gap:6px;flex-wrap:wrap"></div>
@@ -1833,7 +1870,7 @@ document.getElementById("restore-input").addEventListener("change",function(e){v
 function updHdr(){var c=D.cfg;document.getElementById("hd-s").textContent="Hola, "+CU+(c.v2?"  |  VO2max: "+c.v2:"");var cd=document.getElementById("hd-c");if(c.rf){var diff=Math.ceil((new Date(c.rf+"T12:00:00")-new Date())/86400000);cd.textContent=diff>0?diff+"d para "+( c.rn||"carrera"):"Carrera!";cd.style.display="block";}else cd.style.display="none";}
 
 // ── TABS ──
-function ST(id,btn){document.querySelectorAll(".tab").forEach(function(t){t.classList.remove("on");});document.querySelectorAll(".nv").forEach(function(b){b.classList.remove("on");});document.getElementById("tab-"+id).classList.add("on");btn.classList.add("on");var fns={dash:rDash,cocina:rCocina,mascota:rMascota,runs:function(){rRuns();populateZapa();},plan:rPlan,cal:rCal,carreras:function(){rCarreras();loadRaces();},gym:rGym,sleep:rSleep,shoes:rShoes,nutri:function(){var fl=document.getElementById("n-fl");if(fl&&!fl.value)fl.value=tod();var fe=document.getElementById("n-fe");if(fe&&!fe.value)fe.value=tod();initFavs();renderNutri();renderFavList();rNutriHistory();},progreso:rProgreso,perfil:rPerfil};if(fns[id])fns[id]();}
+function ST(id,btn){document.querySelectorAll(".tab").forEach(function(t){t.classList.remove("on");});document.querySelectorAll(".nv").forEach(function(b){b.classList.remove("on");});document.getElementById("tab-"+id).classList.add("on");btn.classList.add("on");var fns={inicio:rInicio,dash:rDash,cocina:rCocina,mascota:rMascota,runs:function(){rRuns();populateZapa();},plan:rPlan,cal:rCal,carreras:function(){rCarreras();loadRaces();},gym:rGym,sleep:rSleep,shoes:rShoes,nutri:function(){var fl=document.getElementById("n-fl");if(fl&&!fl.value)fl.value=tod();var fe=document.getElementById("n-fe");if(fe&&!fe.value)fe.value=tod();initFavs();renderNutri();renderFavList();rNutriHistory();},progreso:rProgreso,perfil:rPerfil};if(fns[id])fns[id]();}
 
 
 // ── PERSONAL BESTS ──
@@ -4954,6 +4991,8 @@ function drawPet(kind, o){
 var petChoice="pancho";
 function petMessage(s){
   if(s.mood==="dormido") return "Zzz... mañana salimos a correr 😴";
+  var dl=(D.runs||[]).filter(function(x){ return x.dolorInt>=5 && x.dolorZona && x.dolorZona!=="Sin molestia" && daysAgo(x.fecha)<=3; })[0];
+  if(dl) return "Ay, cuidemos "+dl.dolorZona.toLowerCase()+" 🩹 Hoy algo suave o descanso.";
   if(s.belly) return PETS[s.kind].nombre+": Me pasé con la comida estos días 😅 Volvamos al menú de Cocina.";
   if(s.mood==="cansado") return "Estoy fundido... "+(s.sleepScore!=null&&s.sleepScore<80?"esta noche dormí más temprano, ¿dale?":"comamos en meta y descansemos un poco.");
   if(s.mood==="aburrido") return "¡Hace "+s.sinEntrenar+" días que no salimos! ¿Un trote suave hoy? 🏃";
@@ -5143,6 +5182,139 @@ function maybeAutoCoach(){
   if("serviceWorker" in navigator && location.protocol==="https:"){
     window.addEventListener("load",function(){ navigator.serviceWorker.register("sw.js").catch(function(e){ console.warn("SW:",e); }); });
   }
+})();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// INICIO (mascota + recomendaciones) y MENÚ LATERAL
+// ═══════════════════════════════════════════════════════════
+
+var MENU_GROUPS=[
+  {t:"Hoy", ids:["inicio","dash","mascota"]},
+  {t:"Comida", ids:["cocina","nutri"]},
+  {t:"Entrenamiento", ids:["runs","plan","cal","carreras","gym","bici","trekking","shoes"]},
+  {t:"Cuerpo y progreso", ids:["sleep","progreso","perfil"]}
+];
+function navBtn(id){ var b=null; document.querySelectorAll(".nav .nv").forEach(function(x){ if((x.getAttribute("onclick")||"").indexOf("'"+id+"'")>=0) b=x; }); return b; }
+function buildDrawer(){
+  var list=document.getElementById("drawer-list"); if(!list) return;
+  var html="";
+  MENU_GROUPS.forEach(function(g){
+    html+='<div class="dr-g">'+g.t+'</div>';
+    g.ids.forEach(function(id){ var b=navBtn(id); if(!b) return; html+='<button class="dr-i" data-id="'+id+'" onclick="drawerGo(\''+id+'\')">'+b.innerHTML+'</button>'; });
+  });
+  list.innerHTML=html;
+  markDrawer();
+}
+function markDrawer(){
+  var cur=document.querySelector(".tab.on"); cur=cur?cur.id.replace("tab-",""):"";
+  document.querySelectorAll(".dr-i").forEach(function(b){ b.classList.toggle("on", b.getAttribute("data-id")===cur); });
+  var tl=document.getElementById("top-section"), b=navBtn(cur);
+  if(tl) tl.innerHTML = cur==="inicio" ? "" : (b?b.innerHTML:"");
+}
+function openDrawer(){ document.getElementById("drawer").classList.add("open"); document.getElementById("drawer-bg").classList.add("open"); markDrawer(); }
+function closeDrawer(){ document.getElementById("drawer").classList.remove("open"); document.getElementById("drawer-bg").classList.remove("open"); }
+function drawerGo(id){ closeDrawer(); goTab(id); }
+
+// ── RECOMENDACIONES: cruza entrenos, plan, comida, sueño, peso y agua ──
+function lastBy(arr, f){ var best=null; (arr||[]).forEach(function(x){ if(x.fecha<=tod() && (!best || x.fecha>best.fecha) && (!f||f(x))) best=x; }); return best; }
+function recomendaciones(){
+  var r=[], c=D.cfg||{}, today=tod(), h=new Date().getHours();
+  function add(p, icon, titulo, texto, btn){ r.push({p:p,icon:icon,titulo:titulo,texto:texto,btn:btn}); }
+  // 1. Perfil incompleto: sin esto nada se calcula bien
+  if(!c.edad||!c.altura||!c.sexo||!c.pesoMeta) add(100,"⚖️","Completá tu meta de peso","Con edad, altura, sexo y peso meta calculo tus calorías y armo menús a tu medida.",{l:"Ir a Perfil",go:"perfil"});
+  else if(!getAIKey()) add(90,"🤖","Cargá tu clave de IA","La necesito para armar menús, leer tus capturas de Strava y el coach semanal.",{l:"Ir a Perfil",go:"perfil"});
+  // 2. Dolor reciente
+  var dolor=lastBy(D.runs,function(x){ return x.dolorInt>=5 && x.dolorZona && x.dolorZona!=="Sin molestia" && daysAgo(x.fecha)<=3; });
+  if(dolor) add(95,"🩹","Cuidá "+dolor.dolorZona.toLowerCase(),"Anotaste dolor "+dolor.dolorInt+"/10 el "+fD(dolor.fecha)+". Hoy mejor descanso o algo muy suave. Si sigue, consultá a un profesional.",{l:"Ver entrenos",go:"runs"});
+  // 3. Sueño
+  var sl=lastBy(D.sleep);
+  var durmioPoco = sl && daysAgo(sl.fecha)<=1 && sl.hrs && sl.hrs<6;
+  if(durmioPoco) add(80,"😴","Dormiste "+sl.hrs+" h","Hoy bajá la intensidad: si tenías series, cambialas por un rodaje suave. Esta noche, a dormir temprano.",null);
+  else if((!sl || sl.fecha<addDays(today,-1)) && h>=6 && h<14) add(40,"🌙","¿Cómo dormiste?","Cargar el sueño ajusta la energía de tu mascota y las recomendaciones.",{l:"Cargar sueño",go:"sleep"});
+  // 4. Entreno del día (plan vs hecho)
+  var plan=(D.plan||[]).filter(function(p){ return p.fecha===today; })[0];
+  var hecho=(D.runs||[]).some(function(x){ return x.fecha===today; });
+  if(plan && !hecho && dolor){
+    add(88,"🔄","Cambiá el "+(plan.tipo||"entreno")+" de hoy","Con la molestia en "+dolor.dolorZona.toLowerCase()+", mejor descanso o bici suave. Mové el entreno a otro día en el Plan.",{l:"Ir al plan",go:"plan"});
+  } else if(plan && !hecho){
+    var det=(plan.tipo||"Entreno")+(plan.dist?" "+plan.dist+" km":"")+(plan.zona?" · "+plan.zona.split(" - ")[0]:"")+(plan.pace?" · "+plan.pace+"/km":"");
+    add(durmioPoco?60:85,"🏃","Hoy toca: "+det, h<12?"Comé algo liviano con hidratos 1-2 h antes (ej: tostadas con miel o banana). Después subí la captura y se carga sola.":"Cuando termines, subí la captura de Strava y se completa solo.",{l:"Cargar entreno",go:"runs"});
+  } else if(hecho){
+    add(50,"🎉","¡Entreno hecho!","Dentro de la hora siguiente comé algo con proteína e hidratos para recuperar (ej: yogur con avena, o pollo con arroz).",null);
+  } else {
+    var last=lastBy(D.runs); var dias=last?daysAgo(last.fecha):99;
+    if(dias>=3) add(70,"👟","Hace "+(dias>=99?"mucho":dias+" días")+" que no corrés","Un trote suave de 30-40 min en Z2 alcanza para volver. Tu mascota te lo va a agradecer.",{l:"Ver plan",go:"plan"});
+  }
+  // 5. Comida
+  var m=menuFor(today), t=calcTargets(today), it=dayIntake(today);
+  if(m){
+    var next=null; m.comidas.forEach(function(x){ if(!next && !x.comido) next=x; });
+    if(next) add(75,"🍽",next.tipo+": "+next.nombre, Math.round(next.kcal||0)+" kcal · P "+Math.round(next.prot||0)+" g"+(next.minutos?" · "+next.minutos+" min":""),{l:"✓ Comí esto",fn:"comiEsto('"+today+"',"+next.id+");rInicio()"});
+  } else if(c.pesoMeta) add(65,"🍽","Armá el menú de hoy","Con lo que tenés en casa, ajustado a tus "+t.kcal+" kcal y al entreno del día.",{l:"Ir a Cocina",go:"cocina"});
+  if(it.cal>t.kcal*1.02) add(72,"🛑","Ya llegaste a tu meta de calorías","Llevás "+Math.round(it.cal)+" de "+t.kcal+" kcal. Si tenés hambre: verduras, caldo o una fruta.",null);
+  // 6. Compras
+  var pend=(D.compras||[]).filter(function(x){ return !x.hecho; }).length;
+  var dias=["domingo","lunes","martes","miercoles","jueves","viernes","sabado"], hoyNom=dias[new Date().getDay()];
+  if(pend && c.diaCompras && normName(c.diaCompras).indexOf(normName(hoyNom))>=0) add(68,"🛒","Hoy es día de compras",pend+" cosas en la lista. Al volver, pasalas a la despensa con un toque.",{l:"Ver lista",go:"cocina"});
+  // 7. Peso
+  var ps=lastBy(D.peso);
+  if(c.pesoMeta && (!ps || daysAgo(ps.fecha)>=7) && h<12) add(55,"⚖️","Toca pesarse","En ayunas, después del baño. Una vez por semana alcanza.",{l:"Cargar peso",go:"perfil"});
+  // 8. Agua
+  var meta=Math.round((curWeight()||70)*35/250)*250, esperado=meta*Math.max(0,Math.min(1,(h-7)/14));
+  if(h>=11 && it.agua<esperado*0.6) add(45,"💧","Tomá agua","Llevás "+(it.agua/1000).toFixed(2)+" L de "+(meta/1000).toFixed(1)+" L.",{l:"+ vaso",fn:"addAgua(250);rInicio()"});
+  // 9. Coach
+  var co=Array.isArray(D.coach)&&D.coach[0];
+  if(co && co.foco && daysAgo(co.fecha)<=7) add(30,"🎯","Foco de la semana",co.foco,{l:"Ver coach",go:"dash"});
+  r.sort(function(a,b){ return b.p-a.p; });
+  return r;
+}
+
+function rInicio(){
+  var el=document.getElementById("inicio-body"); if(!el) return;
+  ensureCocinaData();
+  var s=petState(), recs=recomendaciones().slice(0,3), c=D.cfg||{};
+  var hora=new Date().getHours(), saludo=hora<12?"Buen día":hora<20?"Buenas tardes":"Buenas noches";
+  var html='<div style="text-align:center;margin-bottom:6px"><div style="font-size:13px;color:#888">'+saludo+(c.nombre?", "+esc(c.nombre.split(" ")[0]):CU?", "+esc(CU):"")+' · '+dayName(tod())+' '+fD(tod()).slice(0,5)+'</div></div>';
+  if(s){
+    html+='<div class="ini-pet" onclick="goTab(\'mascota\')">'+drawPet(s.kind,s)+'</div>';
+    html+='<div style="text-align:center;margin:-4px 0 4px"><strong style="font-size:18px">'+esc(s.nombre)+'</strong> <span class="badge b-pu">'+s.stageName+'</span></div>';
+    html+='<div class="ini-bubble">'+esc(petMessage(s))+'</div>';
+    html+='<div class="ini-bars">'+
+      '<div><span>🏃</span><div class="ib"><i style="width:'+s.resistencia+'%;background:#378ADD"></i></div></div>'+
+      '<div><span>💪</span><div class="ib"><i style="width:'+s.fuerza+'%;background:#D85A30"></i></div></div>'+
+      '<div><span>⚡</span><div class="ib"><i style="width:'+s.energia+'%;background:#1D9E75"></i></div></div></div>';
+  } else {
+    html+='<div class="ini-pet" onclick="goTab(\'mascota\')" style="opacity:.9">'+drawPet("pancho",{stage:1,mood:"normal"})+'</div>';
+    html+='<div class="ini-bubble">¡Hola! Elegí tu mascota: crece con tus entrenos y tu comida.</div>';
+    html+='<div style="text-align:center;margin-bottom:14px"><button class="btn btn-p" onclick="goTab(\'mascota\')">🐾 Elegir mascota</button></div>';
+  }
+  html+='<div class="sttl" style="margin:16px 0 8px">Para hoy</div>';
+  if(!recs.length) html+='<div class="empty" style="padding:12px">Todo en orden por ahora 👌</div>';
+  recs.forEach(function(x){
+    html+='<div class="ini-rec"><div class="ini-ic">'+x.icon+'</div><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:14px">'+esc(x.titulo)+'</div><div style="font-size:12px;color:#666;margin-top:2px">'+esc(x.texto)+'</div></div>';
+    if(x.btn) html+='<button class="btn btn-sm" style="flex:none" onclick="'+(x.btn.fn?x.btn.fn:"goTab('"+x.btn.go+"')")+'">'+esc(x.btn.l)+'</button>';
+    html+='</div>';
+  });
+  html+='<div class="ini-quick">'+
+    '<button onclick="addAgua(250);rInicio()"><span>💧</span>Agua</button>'+
+    '<button onclick="goTab(\'cocina\')"><span>🍽</span>Comida</button>'+
+    '<button onclick="goTab(\'runs\')"><span>🏃</span>Entreno</button>'+
+    '<button onclick="goTab(\'perfil\');setTimeout(function(){var e=document.getElementById(\'w-v\');if(e){e.scrollIntoView({behavior:\'smooth\',block:\'center\'});e.focus();}},300)"><span>⚖️</span>Peso</button>'+
+    '</div>';
+  el.innerHTML=html;
+}
+
+(function(){
+  // menú: mover Backup / Restaurar / Salir al menú lateral
+  var foot=document.getElementById("drawer-foot");
+  ["btn-backup","btn-salir"].forEach(function(id){ var b=document.getElementById(id); if(b&&foot){ b.removeAttribute("style"); b.className="btn btn-sm"; foot.appendChild(b); } });
+  var ri=document.getElementById("restore-input"); if(ri&&foot){ var lab=ri.closest("label"); if(lab){ lab.removeAttribute("style"); lab.className="btn btn-sm"; lab.style.cursor="pointer"; foot.insertBefore(lab, foot.lastChild); } }
+  buildDrawer();
+  document.addEventListener("keydown",function(e){ if(e.key==="Escape") closeDrawer(); });
+  var _ST=ST; ST=function(id,btn){ _ST(id,btn); markDrawer(); window.scrollTo(0,0); };
+  var _rDash3=rDash; rDash=function(){ _rDash3.apply(this,arguments); try{ rInicio(); }catch(e){ console.warn(e); } };
 })();
 </script>
 </body>
