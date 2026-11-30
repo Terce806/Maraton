@@ -5978,5 +5978,133 @@ function calCargar(dS){
   var _rCal=rCal; rCal=function(){ _rCal.apply(this,arguments); try{ rCalNuevo(); }catch(e){ console.warn(e); } };
 })();
 </script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// PLAN QUE SE AJUSTA SOLO
+// Revisa dolor, sueño, cansancio y entrenos salteados, y reacomoda el plan.
+// Cada cambio queda anotado y se puede deshacer.
+// ═══════════════════════════════════════════════════════════
+var HARD=["Tempo run","Interval training","Fartlek","Progresivo","Long run","Serie colinas","Race pace"];
+var KEY=["Tempo run","Interval training","Long run","Race pace"];
+function isHard(p){ return p && HARD.indexOf(p.tipo)>=0 && !/🏁/.test(p.notas||""); }
+function planOn(d){ return (D.plan||[]).filter(function(p){ return p.fecha===d && p.tipo!=="Descanso"; }); }
+function ajLog(clave, texto, cambios){
+  D.planAjustes=Array.isArray(D.planAjustes)?D.planAjustes:[];
+  D.planAjustes.unshift({id:uid(), fecha:tod(), clave:clave, texto:texto, cambios:cambios, deshecho:false});
+  D.planAjustes=D.planAjustes.slice(0,40);
+}
+function ajHecho(clave){ return (D.planAjustes||[]).some(function(a){ return a.clave===clave; }); }
+function ajEdit(p, nuevo, cambios){
+  var antes={}; Object.keys(nuevo).forEach(function(k){ antes[k]=p[k]===undefined?null:p[k]; });
+  cambios.push({id:p.id, antes:antes});
+  Object.keys(nuevo).forEach(function(k){ p[k]=nuevo[k]; });
+}
+function diasCorrida(){ var pc=D.cfg.planCarrera; return pc&&pc.dias&&pc.dias.length?pc.dias:["Mar","Jue","Sáb","Dom"]; }
+function huecoEstaSemana(desde, evitarAntesDe){
+  // próximo día libre de esta semana (lun-dom), que sea día de correr, sin entreno y sin un día duro al lado
+  var fin=addDays(pcMonday(tod()),6), dias=diasCorrida();
+  for(var d=addDays(desde,1); d<=fin; d=addDays(d,1)){
+    var nombre=PC_DIAS[(new Date(d+"T12:00:00").getDay()+6)%7];
+    if(dias.indexOf(nombre)<0) continue;
+    if(planOn(d).length) continue;
+    var antes=planOn(addDays(d,-1)).some(isHard), despues=planOn(addDays(d,1)).some(isHard);
+    if(antes||despues) continue;
+    return d;
+  }
+  return null;
+}
+function autoAjustarPlan(){
+  if(!CU || !(D.plan||[]).length) return 0;
+  var hoy=tod(), n0=(D.planAjustes||[]).length;
+  // 1. DOLOR: en los próximos 2 días, nada duro (si es fuerte, descanso)
+  var dolor=null; (D.runs||[]).forEach(function(r){ if(r.dolorInt>=5 && r.dolorZona && r.dolorZona!=="Sin molestia" && daysAgo(r.fecha)<=2 && (!dolor||r.fecha>dolor.fecha)) dolor=r; });
+  if(dolor && !ajHecho("dolor:"+dolor.id)){
+    var ch=[], zona=dolor.dolorZona.toLowerCase();
+    [hoy,addDays(hoy,1)].forEach(function(d){ planOn(d).forEach(function(p){
+      if(dolor.dolorInt>=7) ajEdit(p,{tipo:"Descanso",dist:null,pace:null,zona:null,notas:"🔁 Descanso por dolor en "+zona+". Antes: "+p.tipo+(p.dist?" "+p.dist+" km":"")},ch);
+      else if(isHard(p)||(p.dist||0)>8) ajEdit(p,{tipo:"Regenerativo",dist:p.dist?Math.round(p.dist*0.5):null,pace:null,zona:"Z1",notas:"🔁 Suave por dolor en "+zona+". Antes: "+p.tipo+(p.dist?" "+p.dist+" km":"")},ch);
+    }); });
+    if(ch.length) ajLog("dolor:"+dolor.id,(dolor.dolorInt>=7?"Puse descanso":"Bajé la intensidad")+" hoy y mañana por el dolor en "+zona+" ("+dolor.dolorInt+"/10).",ch);
+  }
+  // 2. DORMISTE MAL o MUY CANSADO: el entreno duro de hoy pasa a otro día (o se hace suave)
+  var sl=null; (D.sleep||[]).forEach(function(s){ if(s.fecha===hoy) sl=s; });
+  var tsb=null; try{ var ca=ctlAtl(); tsb=ca[ca.length-1].tsb; }catch(e){}
+  var motivo = (sl&&sl.hrs&&sl.hrs<6) ? "dormiste "+sl.hrs+" h" : (tsb!=null&&tsb<-25) ? "venís con mucha carga acumulada" : null;
+  if(motivo && !ajHecho("cansancio:"+hoy) && !(D.runs||[]).some(function(r){ return r.fecha===hoy; })){
+    var ch2=[];
+    planOn(hoy).filter(isHard).forEach(function(p){
+      var hueco = !dolor && KEY.indexOf(p.tipo)>=0 && p.tipo!=="Long run" ? huecoEstaSemana(hoy) : null;
+      if(hueco){
+        ajEdit(p,{fecha:hueco,notas:"🔁 Movido desde el "+fD(hoy)+" porque "+motivo+". "+(p.notas||"")},ch2);
+        D.plan.push({id:uid(),fecha:hoy,tipo:"Rodaje facil",dist:p.dist?Math.min(6,Math.round(p.dist*0.6)):6,pace:null,zona:"Z2",notas:"🔁 Suave en lugar de "+p.tipo+" ("+motivo+")",origen:"ajuste"});
+        ch2.push({nuevo:D.plan[D.plan.length-1].id});
+      } else {
+        ajEdit(p,{tipo:"Rodaje facil",dist:p.dist?Math.round(p.dist*0.7):null,pace:null,zona:"Z2",notas:"🔁 Suave porque "+motivo+". Antes: "+p.tipo+(p.dist?" "+p.dist+" km":"")},ch2);
+      }
+    });
+    if(ch2.length) ajLog("cansancio:"+hoy,"Hoy "+motivo+": cambié el entreno duro por uno suave"+(ch2.some(function(c){ return c.nuevo; })?" y lo pasé a otro día de la semana":"")+".",ch2);
+  }
+  // 3. ENTRENO CLAVE SALTEADO (ayer o anteayer): se recupera en un hueco de esta semana
+  if(!dolor) [addDays(hoy,-1),addDays(hoy,-2)].forEach(function(d){
+    var hecho=(D.runs||[]).some(function(r){ return r.fecha===d; }) || (D.bici||[]).some(function(b){ return b.fecha===d; });
+    if(hecho) return;
+    planOn(d).filter(function(p){ return KEY.indexOf(p.tipo)>=0 && p.tipo!=="Long run" && !/🔁/.test(p.notas||""); }).forEach(function(p){
+      if(ajHecho("salteado:"+p.id)) return;
+      var hueco=huecoEstaSemana(hoy<addDays(d,1)?addDays(d,1):addDays(hoy,-1));
+      if(!hueco||hueco<hoy) return;
+      var ch3=[]; D.plan.push({id:uid(),fecha:hueco,tipo:p.tipo,dist:p.dist,pace:p.pace,zona:p.zona,notas:"🔁 Recuperado del "+fD(d)+". "+(p.notas||""),origen:"ajuste"});
+      ch3.push({nuevo:D.plan[D.plan.length-1].id});
+      ajLog("salteado:"+p.id,"El "+p.tipo.toLowerCase()+" del "+dayName(d)+" "+fD(d).slice(0,5)+" no se hizo: lo pasé al "+dayName(hueco)+" "+fD(hueco).slice(0,5)+".",ch3);
+    });
+  });
+  // 4. SEMANA FLOJA: si la semana pasada hiciste menos del 60% de los km, la que viene baja 10%
+  var lun=pcMonday(hoy), semPas=addDays(lun,-7), kmP=0, kmR=0, faltas=0;
+  for(var i=0;i<7;i++){ var dd=addDays(semPas,i), pl=planOn(dd); kmP+=pl.reduce(function(a,p){ return a+(p.dist||0); },0);
+    var r=(D.runs||[]).filter(function(x){ return x.fecha===dd; }); kmR+=r.reduce(function(a,x){ return a+(x.dist||0); },0); if(pl.length&&!r.length) faltas++; }
+  if(kmP>0 && kmR<kmP*0.6 && faltas>=2 && !ajHecho("semana:"+lun)){
+    var ch4=[];
+    for(var j=0;j<7;j++){ planOn(addDays(lun,j)).forEach(function(p){ if(p.fecha>=hoy && p.dist && !/🏁/.test(p.notas||"")) ajEdit(p,{dist:Math.round(p.dist*0.9*10)/10},ch4); }); }
+    if(ch4.length) ajLog("semana:"+lun,"La semana pasada hiciste "+Math.round(kmR)+" de "+Math.round(kmP)+" km: bajé 10% los km de esta semana para volver de a poco.",ch4);
+  }
+  var nuevos=(D.planAjustes||[]).length-n0;
+  if(nuevos>0){ D.plan.sort(function(a,b){ return a.fecha>b.fecha?1:-1; }); saveD(); }
+  return nuevos;
+}
+function deshacerAjuste(id){
+  var a=null; (D.planAjustes||[]).forEach(function(x){ if(x.id===id) a=x; }); if(!a||a.deshecho) return;
+  (a.cambios||[]).forEach(function(c){
+    if(c.nuevo){ D.plan=D.plan.filter(function(p){ return p.id!==c.nuevo; }); return; }
+    D.plan.forEach(function(p){ if(p.id===c.id) Object.keys(c.antes||{}).forEach(function(k){ p[k]=c.antes[k]; }); });
+  });
+  a.deshecho=true; D.plan.sort(function(x,y){ return x.fecha>y.fecha?1:-1; }); saveD();
+  try{ rInicio(); }catch(e){} try{ rPlanCarrera(); }catch(e){} try{ rPlan(); }catch(e){}
+}
+function ajustesRecientes(){ return (D.planAjustes||[]).filter(function(a){ return !a.deshecho && daysAgo(a.fecha)<=2; }); }
+
+(function(){
+  var lastRun="";
+  var _rInicio=rInicio; rInicio=function(){
+    if(lastRun!==tod()+CU){ lastRun=tod()+CU; try{ autoAjustarPlan(); }catch(e){ console.warn(e); } }
+    _rInicio.apply(this,arguments);
+  };
+  var _recs2=recomendaciones; recomendaciones=function(){
+    var r=_recs2.apply(this,arguments);
+    ajustesRecientes().slice(0,2).forEach(function(a,i){ r.push({p:93-i,icon:"🔁",titulo:"Ajusté tu plan",texto:a.texto,btn:{l:"Deshacer",fn:"deshacerAjuste("+a.id+");rInicio()"}}); });
+    r.sort(function(a,b){ return b.p-a.p; });
+    return r;
+  };
+  var _rpc=rPlanCarrera; rPlanCarrera=function(){
+    _rpc.apply(this,arguments);
+    var el=document.getElementById("pc-card"), aj=(D.planAjustes||[]).filter(function(a){ return daysAgo(a.fecha)<=14; }).slice(0,5);
+    if(!el||!aj.length) return;
+    var h='<div style="margin-top:12px;border-top:1px solid #f0ede8;padding-top:10px"><div style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;margin-bottom:6px">🔁 Ajustes automáticos</div>';
+    aj.forEach(function(a){ h+='<div style="display:flex;gap:8px;align-items:center;font-size:12px;padding:5px 0;border-bottom:1px solid #f5f5f0'+(a.deshecho?';opacity:.5;text-decoration:line-through':'')+'"><span style="color:#888;flex:none">'+fD(a.fecha).slice(0,5)+'</span><span style="flex:1">'+esc(a.texto)+'</span>'+(a.deshecho?'':'<button class="btn btn-sm" onclick="deshacerAjuste('+a.id+')">Deshacer</button>')+'</div>'; });
+    el.insertAdjacentHTML("beforeend",h+'</div>');
+  };
+  var _norm3=normalizeD; normalizeD=function(data){ var r=_norm3(data); if(r.planAjustes&&!Array.isArray(r.planAjustes)) r.planAjustes=fixFirebaseArrays(r.planAjustes); if(!Array.isArray(r.planAjustes)) r.planAjustes=[]; r.planAjustes.forEach(function(a){ if(a.cambios&&!Array.isArray(a.cambios)) a.cambios=fixFirebaseArrays(a.cambios)||[]; }); return r; };
+  var _merge3=deepMergeData; deepMergeData=function(l,c){ var r=_merge3(l,c); var la=(l&&l.planAjustes)||[], ca=(c&&c.planAjustes)||[]; if(!Array.isArray(la)) la=fixFirebaseArrays(la)||[]; if(!Array.isArray(ca)) ca=fixFirebaseArrays(ca)||[]; var m={}; la.concat(ca).forEach(function(x){ if(x&&x.id&&!m[x.id]) m[x.id]=x; }); r.planAjustes=Object.values(m).sort(function(a,b){ return a.fecha<b.fecha?1:-1; }); return r; };
+})();
+</script>
 </body>
 </html>
