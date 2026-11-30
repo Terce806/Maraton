@@ -4562,9 +4562,9 @@ async function generarMenu(){
     "\n\nArmá "+(D.cfg.comidasDia||4)+" comidas por día. En cada ingrediente marcá enDespensa=true solo si está en la despensa con cantidad suficiente (sumando lo que usan todos los días), y usá exactamente el mismo nombre que en la despensa. En 'compras' poné lo que falta comprar para todos los días, sumado y agrupado, con categoría ("+DESP_CATS.join(", ")+")."+
     '\n\nRespondé SOLO con JSON: {"dias":[{"fecha":"YYYY-MM-DD","comidas":['+COMIDA_SCHEMA+'],"nota":"tip corto del día"}],"compras":[{"nombre":"","cantidad":0,"unidad":"","cat":""}],"consejo":"un consejo corto"}';
   var btn=document.getElementById("btn-menu"); btn.disabled=true; btn.textContent="Armando...";
-  setSt("ck-st","Armando tu menú con lo que tenés en casa... (puede tardar hasta un minuto)","info");
+  setSt("ck-st","Pensando tu menú con lo que tenés en casa...","info");
   try{
-    var r=parseAIJSON(await callClaude(prompt,{system:MENU_SYSTEM,maxTokens:n>3?32000:16000,effort:"medium"}));
+    var r=parseAIJSON(await callClaudeStream(prompt,{system:MENU_SYSTEM,maxTokens:32000,effort:"low",onText:function(t){ var k=(t.match(/"nombre"\s*:/g)||[]).length, tot=n*(D.cfg.comidasDia||4); setSt("ck-st","Armando tu menú... <strong>"+Math.min(k,tot)+" de "+tot+" comidas</strong>","info"); }}));
     var fechas=[];
     (r.dias||[]).forEach(function(dd){
       if(!dd.fecha) return;
@@ -5659,11 +5659,12 @@ async function pcGenerar(){
     (gv("pc-notas").trim()?"\nA tener en cuenta: "+gv("pc-notas").trim():"")+
     "\n\nReglas: periodización real (base, desarrollo, específico, taper). Subí el volumen como mucho 10% por semana y cada 3-4 semanas una semana de descarga. 80% suave en Z2. En la semana de la carrera, la carrera va el "+dayName(fecha)+" con tipo \"Carrera\". Ritmos en min/km calculados desde su nivel y objetivo."+
     "\nTipos permitidos: "+PC_TIPOS.join(", ")+", Carrera. Zonas: Z1..Z5."+
-    '\n\nRespondé SOLO con JSON: {"objetivo":"h:mm:ss realista","consejos":"2 oraciones","semanas":[{"semana":1,"fase":"Base","foco":"una oración","sesiones":[{"dia":"Mar","tipo":"Rodaje facil","km":8,"zona":"Z2","ritmo":"6:30","descripcion":"corta, con la estructura si son series"}]}]}';
+    '\n\nRespondé SOLO con JSON: {"objetivo":"h:mm:ss realista","consejos":"2 oraciones","semanas":[{"semana":1,"fase":"Base","foco":"una oración","sesiones":[{"dia":"Mar","tipo":"Rodaje facil","km":8,"zona":"Z2","ritmo":"6:30","descripcion":"máx 10 palabras, con la estructura si son series"}]}]}';
   var btn=document.getElementById("btn-pc"); btn.disabled=true; btn.textContent="Armando tu plan...";
-  pcSt("Tu entrenador está armando "+nSem+" semanas de plan... puede tardar 1 o 2 minutos. No cierres la app.","info");
+  pcSt("Tu entrenador está pensando el plan de "+nSem+" semanas...","info");
   try{
-    var r=parseAIJSON(await callClaude(prompt,{system:"Sos entrenador de running con experiencia en maratón y distancias de ruta en Argentina. Armás planes seguros, progresivos y realistas para el nivel de la persona. Respondés solo con JSON válido.",maxTokens:16000,effort:"medium"}));
+    var t0=Date.now();
+    var r=parseAIJSON(await callClaudeStream(prompt,{system:"Sos entrenador de running con experiencia en maratón y distancias de ruta en Argentina. Armás planes seguros, progresivos y realistas para el nivel de la persona. Respondés solo con JSON válido, compacto, sin espacios de más.",maxTokens:32000,effort:"low",onText:function(t){ var k=(t.match(/"semana"\s*:/g)||[]).length; pcSt("Armando tu plan... <strong>semana "+Math.max(1,k)+" de "+nSem+"</strong> <span style=\"opacity:.6\">("+Math.round((Date.now()-t0)/1000)+" s)</span><div style=\"background:#d6e6f7;border-radius:4px;height:6px;margin-top:6px;overflow:hidden\"><div style=\"height:100%;width:"+Math.min(100,Math.round(k/nSem*100))+"%;background:#378ADD\"></div></div>","info"); }}));
     if(!r.semanas||!r.semanas.length) throw new Error("El plan llegó vacío. Probá de nuevo.");
     pcPreview={nombre:nombre,fecha:fecha,dist:dist,distLabel:distLabel,km:km,objetivo:obj||r.objetivo||"",dias:dias,fondo:fondo,inicio:start,consejos:r.consejos||"",aviso:aviso,semanas:r.semanas};
     pcSt("¡Plan listo! Revisalo y tocá <strong>Guardar en mi Plan</strong>."+(aviso?"<br>"+esc(aviso):""),"ok");
@@ -5736,6 +5737,132 @@ function pcGuardar(){
   // el generador viejo del Dashboard ahora lleva al asistente nuevo
   generateAIPlan=async function(){ goTab("plan"); setTimeout(function(){ var c=document.getElementById("pc-card"); if(c) c.scrollIntoView({behavior:"smooth"}); },300); };
 })();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// SELECTOR DE TIEMPO CON RUEDAS (horas / minutos / segundos) y RITMO (min:seg por km)
+// ═══════════════════════════════════════════════════════════
+var TP_FIELDS={
+  dur:["r-du","bc-du","tk-du","cr-obj","p-pm","p-ph","p-pk","p-p5","p-ro","pc-obj"],
+  pace:["r-pa","r-pb","pp-pa","seg-ritmo"]
+};
+var TP_ITEM=40, tpState=null;
+function tpKind(id){ if(TP_FIELDS.dur.indexOf(id)>=0) return "dur"; if(TP_FIELDS.pace.indexOf(id)>=0) return "pace"; return null; }
+function tpParse(v, kind){
+  v=String(v||"").replace(/min\/km|min|hrs?|h/gi,"").trim();
+  if(!v) return kind==="pace"?[0,5,30]:[0,0,0];
+  var p=v.split(":").map(function(x){ return parseFloat(x)||0; });
+  if(kind==="pace") return [0, Math.floor(p[0]||0), Math.round(p[1]||0)];
+  if(p.length===3) return [p[0],p[1],Math.round(p[2])];
+  if(p.length===2) return p[0]>=10?[0,p[0],Math.round(p[1])]:[p[0],p[1],0]; // "48:30" = min:seg · "4:30" = h:min
+  var m=p[0]; if(/\./.test(v) && m<24) m=m*60; return [Math.floor(m/60), Math.floor(m%60), Math.round((m%1)*60)];
+}
+function tpFormat(h,m,s,kind){
+  var z=function(n){ return (n<10?"0":"")+n; };
+  if(kind==="pace") return m+":"+z(s);
+  return h>0 ? h+":"+z(m)+":"+z(s) : m+":"+z(s);
+}
+function tpCol(id, max, val, label, from){
+  from=from||0;
+  var h='<div class="tp-col"><div class="tp-lab">'+label+'</div><div class="tp-wheel" id="'+id+'" data-from="'+from+'">';
+  h+='<div class="tp-pad"></div>';
+  for(var i=from;i<=max;i++) h+='<div class="tp-it" data-v="'+i+'">'+(label==="h"||label==="min/km"?i:(i<10?"0":"")+i)+'</div>';
+  h+='<div class="tp-pad"></div></div></div>';
+  return h;
+}
+function tpVal(id){ var w=document.getElementById(id); if(!w) return 0; return Math.round(w.scrollTop/TP_ITEM)+parseInt(w.dataset.from||0); }
+function tpOpen(input){
+  var kind=tpKind(input.id); if(!kind) return;
+  var v=tpParse(input.value,kind), title=(input.closest(".fld")&&input.closest(".fld").querySelector("label"))?input.closest(".fld").querySelector("label").textContent:"Tiempo";
+  tpState={input:input,kind:kind};
+  var html='<div class="tp-head"><button class="link-btn" onclick="tpClose()">Cancelar</button><strong>'+esc(title)+'</strong><button class="link-btn" style="font-weight:700" onclick="tpOk()">Listo</button></div>';
+  html+='<div class="tp-body"><div class="tp-band"></div>';
+  if(kind==="pace") html+=tpCol("tp-m",15,v[1],"min/km",2)+'<div class="tp-sep">:</div>'+tpCol("tp-s",59,v[2],"seg");
+  else html+=tpCol("tp-h",23,v[0],"h")+'<div class="tp-sep">:</div>'+tpCol("tp-m",59,v[1],"min")+'<div class="tp-sep">:</div>'+tpCol("tp-s",59,v[2],"seg");
+  html+='</div><div class="tp-prev" id="tp-prev"></div>';
+  var sh=document.getElementById("tp-sheet"); sh.innerHTML=html;
+  document.getElementById("tp-bg").classList.add("open"); sh.classList.add("open");
+  var set=function(id,val){ var w=document.getElementById(id); if(w){ w.scrollTop=(val-parseInt(w.dataset.from||0))*TP_ITEM; w.addEventListener("scroll",tpUpd,{passive:true}); } };
+  requestAnimationFrame(function(){ if(kind==="pace"){ set("tp-m",Math.max(2,v[1])); set("tp-s",v[2]); } else { set("tp-h",v[0]); set("tp-m",v[1]); set("tp-s",v[2]); } tpUpd(); });
+}
+function tpUpd(){
+  if(!tpState) return;
+  var h=tpState.kind==="pace"?0:tpVal("tp-h"), m=tpVal("tp-m"), s=tpVal("tp-s");
+  document.querySelectorAll(".tp-wheel").forEach(function(w){ var i=Math.round(w.scrollTop/TP_ITEM); w.querySelectorAll(".tp-it").forEach(function(it,j){ it.classList.toggle("on",j===i); }); });
+  var p=document.getElementById("tp-prev"); if(p) p.textContent=tpFormat(h,m,s,tpState.kind)+(tpState.kind==="pace"?" min/km":"");
+}
+function tpOk(){
+  if(!tpState) return;
+  var h=tpState.kind==="pace"?0:tpVal("tp-h"), m=tpVal("tp-m"), s=tpVal("tp-s"), inp=tpState.input;
+  inp.value=(h||m||s)?tpFormat(h,m,s,tpState.kind):"";
+  inp.dispatchEvent(new Event("input",{bubbles:true})); inp.dispatchEvent(new Event("change",{bubbles:true}));
+  tpClose();
+}
+function tpClose(){ tpState=null; var sh=document.getElementById("tp-sheet"); if(sh) sh.classList.remove("open"); var bg=document.getElementById("tp-bg"); if(bg) bg.classList.remove("open"); }
+
+(function(){
+  var bg=document.createElement("div"); bg.id="tp-bg"; bg.className="drawer-bg"; bg.style.zIndex="1100"; bg.onclick=tpClose; document.body.appendChild(bg);
+  var sh=document.createElement("div"); sh.id="tp-sheet"; sh.className="tp-sheet"; sh.setAttribute("role","dialog"); document.body.appendChild(sh);
+  var st=document.createElement("style");
+  st.textContent=".tp-sheet{position:fixed;left:0;right:0;bottom:0;z-index:1101;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.18);transform:translateY(105%);transition:transform .22s ease;max-width:480px;margin:0 auto;padding-bottom:env(safe-area-inset-bottom)}"+
+    ".tp-sheet.open{transform:none}.tp-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #f0ede8;font-size:14px}"+
+    ".tp-body{position:relative;display:flex;justify-content:center;align-items:flex-end;gap:2px;padding:6px 12px 4px}"+
+    ".tp-band{position:absolute;left:12px;right:12px;bottom:84px;height:40px;background:#EEF4FB;border-radius:10px;pointer-events:none}"+
+    ".tp-col{position:relative;width:78px;text-align:center}.tp-lab{font-size:11px;color:#888;font-weight:700;text-transform:uppercase;margin-bottom:4px}"+
+    ".tp-wheel{height:200px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent)}"+
+    ".tp-wheel::-webkit-scrollbar{display:none}.tp-pad{height:80px}.tp-it{height:40px;line-height:40px;font-size:22px;color:#aaa;scroll-snap-align:center;font-variant-numeric:tabular-nums}.tp-it.on{color:#1a1a1a;font-weight:700}"+
+    ".tp-sep{font-size:22px;font-weight:700;padding-bottom:92px}.tp-prev{text-align:center;font-size:13px;color:#555;padding:4px 0 14px}";
+  document.head.appendChild(st);
+  // tocar un campo de tiempo abre las ruedas (en el celular no aparece el teclado)
+  var touch=window.matchMedia&&window.matchMedia("(pointer:coarse)").matches;
+  document.addEventListener("click",function(e){
+    var t=e.target; if(!t||t.tagName!=="INPUT"||!tpKind(t.id)) return;
+    if(touch){ t.blur(); e.preventDefault(); }
+    tpOpen(t);
+  },true);
+  if(touch) document.addEventListener("focusin",function(e){ if(e.target&&e.target.tagName==="INPUT"&&tpKind(e.target.id)){ e.target.setAttribute("inputmode","none"); } });
+  document.addEventListener("keydown",function(e){ if(!tpState) return; if(e.key==="Escape") tpClose(); if(e.key==="Enter"){ e.preventDefault(); tpOk(); } });
+})();
+
+// ═══════════════════════════════════════════════════════════
+// IA CON RESPUESTA EN VIVO (streaming): se ve el avance mientras escribe
+// ═══════════════════════════════════════════════════════════
+async function callClaudeStream(content, opts){
+  opts=opts||{};
+  var key=opts.apiKey||getAIKey();
+  if(!key) throw new Error("Falta la clave de IA. Cargala en Perfil → Clave de IA.");
+  var resp;
+  try{
+    resp=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":key,"anthropic-version":"2026-10-21","anthropic-beta":"server-side-fallback-2026-07-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:AI_MODEL,max_tokens:opts.maxTokens||32000,stream:true,output_config:{effort:opts.effort||"low"},fallbacks:"default",system:opts.system,messages:[{role:"user",content:content}]})});
+  }catch(e){ throw new Error("Sin conexión con la IA. Revisá internet."); }
+  if(!resp.ok){
+    var data=await resp.json().catch(function(){ return {}; });
+    if(resp.status===401) throw new Error("La clave de IA no es válida. Revisala en Perfil.");
+    if(resp.status===429) throw new Error("Demasiados pedidos seguidos. Probá en un minuto.");
+    if(resp.status>=500) throw new Error("El servicio de IA está saturado. Probá en un rato.");
+    throw new Error((data.error&&data.error.message)||("HTTP "+resp.status));
+  }
+  var reader=resp.body.getReader(), dec=new TextDecoder(), buf="", text="", stop=null, err=null;
+  while(true){
+    var r=await reader.read(); if(r.done) break;
+    buf+=dec.decode(r.value,{stream:true});
+    var lines=buf.split("\n"); buf=lines.pop();
+    lines.forEach(function(l){
+      if(l.indexOf("data:")!==0) return;
+      var ev; try{ ev=JSON.parse(l.slice(5)); }catch(e){ return; }
+      if(ev.type==="content_block_delta" && ev.delta && ev.delta.type==="text_delta"){ text+=ev.delta.text; if(opts.onText) try{ opts.onText(text); }catch(e){} }
+      else if(ev.type==="message_delta" && ev.delta && ev.delta.stop_reason) stop=ev.delta.stop_reason;
+      else if(ev.type==="error") err=(ev.error&&ev.error.message)||"Error de la IA";
+    });
+  }
+  if(err) throw new Error(err);
+  if(stop==="refusal") throw new Error("La IA no pudo responder este pedido. Probá reformularlo.");
+  if(stop==="max_tokens") throw new Error("La respuesta quedó cortada por larga. Probá con menos semanas o de nuevo.");
+  if(!text) throw new Error("La IA no devolvió respuesta.");
+  return text;
+}
 </script>
 </body>
 </html>
