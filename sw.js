@@ -1,6 +1,6 @@
 // Marathon Tracker Pro: funciona sin internet.
 // La página se busca primero en la red (siempre la última versión) y, si no hay conexión, se usa la copia guardada.
-const CACHE = "mt-v9";
+const CACHE = "mt-v10";
 const PRECACHE = ["./", "manifest.webmanifest", "icons/icon-192.png", "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"];
 
 self.addEventListener("install", (e) => {
@@ -47,7 +47,8 @@ self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { title: "Marathon Tracker", body: e.data ? e.data.text() : "" }; }
   e.waitUntil(self.registration.showNotification(d.title || "Marathon Tracker", {
-    body: d.body || "", icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: d.tag || undefined, data: { url: d.url || "/" }
+    body: d.body || "", icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: d.tag || undefined, data: { url: d.url || "/" },
+    requireInteraction: !!d.alarma, renotify: !!(d.alarma && d.tag), vibrate: d.alarma ? [400, 150, 400, 150, 800] : undefined
   }));
 });
 self.addEventListener("notificationclick", (e) => {

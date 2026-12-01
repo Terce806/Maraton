@@ -29,7 +29,7 @@ export async function sendToUser(wp, rec, payload, errores) {
   const vivos = [];
   let ok = 0;
   for (const sub of rec.subs || []) {
-    try { await wp.sendNotification(sub, JSON.stringify(payload), { TTL: 3600, urgency: "normal" }); vivos.push(sub); ok++; }
+    try { await wp.sendNotification(sub, JSON.stringify(payload), { TTL: 3600, urgency: payload.alarma ? "high" : "normal" }); vivos.push(sub); ok++; }
     catch (e) {
       if (errores) errores.push(`${new URL(sub.endpoint).host}: ${e.statusCode || ""} ${(e.body || e.message || "").toString().slice(0, 160)}`);
       if (e.statusCode !== 404 && e.statusCode !== 410) vivos.push(sub);

@@ -4504,7 +4504,7 @@ async function cargarDespensa(){
         "Estimá cantidades razonables si no las digo (o usá null si no se puede). Usá nombres simples en español rioplatense (ej: 'pechuga de pollo', 'arroz', 'huevos').\n"+
         "Unidades permitidas: g, kg, ml, l, unidad, paquete, lata, docena, atado.\n"+
         "Categorías permitidas: "+DESP_CATS.join(", ")+".\n"+
-        'Respondé SOLO con JSON: {"items":[{"nombre":"huevos","cantidad":6,"unidad":"unidad","cat":"Lácteos y huevos"}]}'
+        'Para cada alimento agregá su valor nutricional promedio cada 100 g o 100 ml (kcal100, prot100, carb100, gras100) y cuánto pesa en gramos una unidad, paquete o lata (gUnidad).\n'+'Respondé SOLO con JSON: {"items":[{"nombre":"huevos","cantidad":6,"unidad":"unidad","cat":"Lácteos y huevos","kcal100":143,"prot100":12.6,"carb100":0.7,"gras100":9.5,"gUnidad":50}]}'
       });
       items=parseAIJSON(await callClaude(content,{maxTokens:8000,effort:"low"})).items||[];
     } else {
@@ -8081,6 +8081,285 @@ function uiDeshacible(nombre, texto){
     if(typeof Chart!=="undefined"){ Chart.defaults.color=osc?"#a0a0a4":"#666"; Chart.defaults.borderColor=osc?"rgba(255,255,255,.08)":"rgba(0,0,0,.1)"; }
   }
   tema(); if(mq&&mq.addEventListener) mq.addEventListener("change",function(){ tema(); uiRefrescar(); });
+})();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// DESPENSA CON NUTRIENTES + MENÚ "SOLO CON LO QUE TENGO" + NUTRICIÓN DESDE LA DESPENSA
+// + COLACIONES EXTRA + MEDICAMENTOS CON ALARMA
+// ═══════════════════════════════════════════════════════════
+// valores cada 100 g (o ml) y peso de una unidad
+var NUT_TABLA=[
+  ["huevo",143,12.6,0.7,9.5,50],["clara",52,11,0.7,0.2,33],["arroz integral",360,7.5,76,2.7],["arroz",360,7,79,0.6],["fideo",355,12,72,1.5],["pasta",355,12,72,1.5],["avena",380,13,67,7],
+  ["pechuga",120,23,0,2.6,200],["pollo",165,25,0,7,250],["carne picada",250,17,0,20],["carne",160,21,0,8],["bife",160,21,0,8],["nalga",140,22,0,5],["cerdo",180,20,0,11],["milanesa",230,16,12,13,120],
+  ["merluza",90,18,0,1.5,150],["salmon",208,20,0,13],["pescado",100,19,0,2,150],["atun",116,26,0,1,120],["jamon cocido",110,17,1,4,20],["jamon",145,22,1,6,20],
+  ["leche",61,3.2,4.8,3.3],["yogur",75,4,9,2.5,190],["queso untable",120,10,4,7],["queso blanco",120,10,4,7],["ricota",174,11,3,13],["queso",300,20,2,24,30],["manteca",717,0.9,0.1,81],["crema",340,2,3,36],
+  ["pan integral",250,10,43,4,60],["pan",270,9,50,3.5,60],["tostada",400,11,74,6,10],["galletita",450,7,70,15,8],["harina",364,10,76,1],["tapa",290,7,52,6,40],
+  ["papa",77,2,17,0.1,170],["batata",86,1.6,20,0.1,200],["tomate",18,0.9,3.9,0.2,120],["lechuga",15,1.4,2.9,0.2],["zanahoria",41,0.9,10,0.2,70],["cebolla",40,1.1,9,0.1,110],["morron",26,1,6,0.3,150],["zapallito",17,1.2,3.1,0.3,200],["zapallo",26,1,6.5,0.1],["calabaza",26,1,6.5,0.1],["brocoli",34,2.8,7,0.4,300],["espinaca",23,2.9,3.6,0.4],["acelga",19,1.8,3.7,0.2],["choclo",86,3.2,19,1.2,150],["pepino",15,0.7,3.6,0.1,200],["berenjena",25,1,6,0.2,250],["champi",22,3.1,3.3,0.3],["ajo",149,6.4,33,0.5,5],
+  ["banana",89,1.1,23,0.3,120],["manzana",52,0.3,14,0.2,180],["naranja",47,0.9,12,0.1,180],["mandarina",53,0.8,13,0.3,90],["pera",57,0.4,15,0.1,170],["frutilla",32,0.7,7.7,0.3],["durazno",39,0.9,10,0.3,150],["kiwi",61,1.1,15,0.5,75],["uva",69,0.7,18,0.2],["palta",160,2,9,15,170],["limon",29,1.1,9,0.3,100],
+  ["lenteja",350,24,60,1],["garbanzo",364,19,61,6],["poroto",337,22,61,1.4],["tofu",76,8,1.9,4.8],
+  ["aceite",884,0,0,100],["nuez",654,15,14,65],["almendra",579,21,22,50],["mani",567,26,16,49],["semilla",530,20,30,40],["chia",486,17,42,31],
+  ["azucar",400,0,100,0],["miel",304,0.3,82,0],["dulce de leche",315,7,55,7.5],["mermelada",250,0.4,62,0.1],["chocolate",546,5,61,31],["cacao",228,20,58,14],
+  ["whey",400,80,8,6],["proteina",400,80,8,6],["granola",470,10,64,20],["cereal",380,8,80,3],["arvejas",81,5.4,14,0.4],["lata de arvejas",70,4.5,12,0.3],["pure de tomate",35,1.6,7,0.2],["salsa de tomate",35,1.6,7,0.2]
+];
+var NUT_UNIT={paquete:500,lata:300,atado:300,docena:600};
+var BASICOS=["sal","pimienta","agua","aceite","especias","oregano","condimento","vinagre","comino","pimenton","provenzal","caldo"];
+function despNut(p){
+  if(p&&p.kcal100!=null) return {k:+p.kcal100,p:+p.prot100||0,c:+p.carb100||0,g:+p.gras100||0,gU:+p.gUnidad||null,src:"ia"};
+  var n=normName(p&&p.nombre||""); if(!n) return null;
+  for(var i=0;i<NUT_TABLA.length;i++){ var t=NUT_TABLA[i]; if((" "+n+" ").indexOf(" "+t[0])>=0) return {k:t[1],p:t[2],c:t[3],g:t[4],gU:t[5]||null,src:"tabla"}; }
+  return null;
+}
+// gramos de una cantidad en la unidad de la despensa
+function despGramos(p,cant,unidad){
+  unidad=UNIT_ALIASES[(unidad||"").toLowerCase()]||unidad||p.unidad;
+  var g=convQty(cant,unidad,"g"); if(g!=null) return g;
+  var ml=convQty(cant,unidad,"ml"); if(ml!=null) return ml;
+  var nu=despNut(p), gu=nu&&nu.gU;
+  if(unidad==="unidad") return cant*(gu||100);
+  if(unidad==="docena") return cant*12*(gu||50);
+  return cant*(NUT_UNIT[unidad]||gu||100);
+}
+function despMacros(p,cant,unidad){ var nu=despNut(p); if(!nu) return null; var g=despGramos(p,cant,unidad), f=g/100; return {kcal:Math.round(nu.k*f),prot:Math.round(nu.p*f*10)/10,carb:Math.round(nu.c*f*10)/10,gras:Math.round(nu.g*f*10)/10,g:Math.round(g)}; }
+function despNutTxt(p){
+  var nu=despNut(p); if(!nu) return "";
+  if((p.unidad==="unidad"||p.unidad==="docena") && nu.gU){ var u=despMacros(p,1,"unidad"); return u.kcal+" kcal · P "+Math.round(u.prot)+" g por unidad"; }
+  return Math.round(nu.k)+" kcal · P "+Math.round(nu.p)+" g cada 100 "+(/^(ml|l)$/.test(p.unidad)?"ml":"g");
+}
+// completa con IA los alimentos que no están en la tabla
+var DN_IA=false;
+async function despNutIA(forzar){
+  var faltan=(D.despensa||[]).filter(function(p){ return !despNut(p); });
+  if(!faltan.length||!getAIKey()||DN_IA) return 0;
+  if(!forzar && D.cfg.nutIA===tod()) return 0;
+  DN_IA=true;
+  try{
+    var r=parseAIJSON(await callClaude("Para cada alimento, dame su valor nutricional promedio cada 100 g (o 100 ml) y cuánto pesa en gramos una unidad, paquete o lata típica en Argentina.\nAlimentos: "+faltan.map(function(p){ return p.nombre+" ("+p.unidad+")"; }).join("; ")+'\nRespondé SOLO con JSON: {"items":[{"nombre":"","kcal100":0,"prot100":0,"carb100":0,"gras100":0,"gUnidad":0}]}',{maxTokens:4000,effort:"low"}));
+    var n=0;
+    (r.items||[]).forEach(function(it){ var p=findPantry(it.nombre); if(p&&p.kcal100==null&&it.kcal100!=null){ p.kcal100=+it.kcal100; p.prot100=+it.prot100||0; p.carb100=+it.carb100||0; p.gras100=+it.gras100||0; if(it.gUnidad) p.gUnidad=+it.gUnidad; n++; } });
+    D.cfg.nutIA=tod(); saveD(); try{ rDespensa(); }catch(e){}
+    return n;
+  }catch(e){ console.warn("nutrientes:",e); return 0; }
+  finally{ DN_IA=false; }
+}
+// ── MENÚ: solo con lo que tengo, o puedo comprar ──
+function menuModo(){ return D.cfg.menuModo||"comprar"; }
+function esBasico(n){ var x=normName(n); return BASICOS.some(function(b){ return (" "+x+" ").indexOf(" "+b)>=0; }); }
+// ── NUTRICIÓN desde la despensa ──
+var NXD={abierto:null,sug:null};
+function nxdLista(){
+  var el=document.getElementById("nx-p-desp"); if(!el) return;
+  ensureCocinaData();
+  var t=calcTargets(NX.fecha||tod()), it=dayIntake(NX.fecha||tod()), rest=Math.max(0,Math.round(t.kcal-it.cal));
+  var html='<div style="margin:10px 0">'+(getAIKey()?'<button class="btn btn-p btn-full" id="nxd-btn" onclick="nxdSugerir()">✨ ¿Qué como ahora con lo que tengo?</button><div style="font-size:11px;color:#888;text-align:center;margin-top:4px">Para '+esc(NX.tipo.toLowerCase())+' · te quedan '+rest+' kcal hoy</div>':'<div style="font-size:12px;color:#888">Con la clave de IA te sugiero qué comer con lo que tenés.</div>')+'<div id="nxd-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></div><div id="nxd-sug"></div>';
+  if(!D.despensa.length){ el.innerHTML=html+'<div class="empty">La despensa está vacía. Cargala en Cocina.</div>'; nxdPintarSug(); return; }
+  html+='<div class="nx-sec">Tocá lo que vas a comer</div>';
+  D.despensa.slice().sort(function(a,b){ return a.nombre<b.nombre?-1:1; }).forEach(function(p){
+    var nt=despNutTxt(p), ab=NXD.abierto===p.id, def=p.unidad==="unidad"||p.unidad==="docena"?1:/^(kg|l)$/.test(p.unidad)?0.1:100, du=p.unidad==="docena"?"unidad":p.unidad;
+    html+='<div class="nx-row" style="cursor:default;flex-wrap:wrap" onclick="if(!event.target.closest(\'.nxd-q\')){NXD.abierto='+(ab?'null':p.id)+';nxdLista();}"><span class="nx-ic">🏠</span><span style="flex:1;min-width:0"><span style="font-weight:600">'+esc(p.nombre)+'</span> <span style="font-size:11px;color:#999">hay '+(p.cantidad==null?'?':p.cantidad+' '+esc(p.unidad))+'</span><br><span style="font-size:11px;color:#888">'+(nt||'sin datos de calorías')+'</span></span><span class="nx-plus">'+(ab?'−':'+')+'</span>';
+    if(ab) html+='<div class="nxd-q" style="width:100%;display:flex;gap:6px;align-items:center;margin-top:8px;padding-left:42px"><input type="text" inputmode="decimal" id="nxd-c" value="'+def+'" style="width:80px;font-size:16px;text-align:center" oninput="nxdCalc('+p.id+',\''+du+'\')"><span style="font-size:12px;color:#666">'+esc(du)+'</span><span id="nxd-k" style="flex:1;font-size:12px;color:#1D9E75;font-weight:700"></span><button class="btn btn-sm btn-green" onclick="nxdComer('+p.id+',\''+du+'\')">Comí esto</button></div>';
+    html+='</div>';
+  });
+  el.innerHTML=html; nxdPintarSug();
+  if(NXD.abierto){ var pp=D.despensa.filter(function(x){ return x.id===NXD.abierto; })[0]; if(pp) nxdCalc(pp.id,pp.unidad==="docena"?"unidad":pp.unidad); }
+}
+function nxdCalc(id,u){ var p=D.despensa.filter(function(x){ return x.id===id; })[0], c=parseFloat(String(gv("nxd-c")).replace(",",".")), el=document.getElementById("nxd-k"); if(!p||!el) return; var m=c>0?despMacros(p,c,u):null; el.textContent=m?m.kcal+" kcal · P "+Math.round(m.prot)+" g":(c>0?"sin datos":""); }
+function nxdDescontar(nombre,cant,unidad){
+  var p=findPantry(nombre); if(!p||p.cantidad==null||cant==null) return;
+  var q=convQty(parseFloat(cant),UNIT_ALIASES[(unidad||"").toLowerCase()]||unidad,p.unidad); if(q==null) return;
+  p.cantidad=Math.max(0,Math.round((p.cantidad-q)*100)/100);
+}
+function nxdComer(id,u){
+  var p=D.despensa.filter(function(x){ return x.id===id; })[0], c=parseFloat(String(gv("nxd-c")).replace(",",".")); if(!p||!(c>0)) return;
+  var m=despMacros(p,c,u)||{kcal:0,prot:0,carb:0,gras:0};
+  var antes=despFoto(), fin=[];
+  nxdDescontar(p.nombre,c,u);
+  D.despensa=D.despensa.filter(function(x){ if(x.cantidad!=null && x.cantidad<=0.001){ fin.push(x); return false; } return true; });
+  despAnotar(antes,"Comiste: "+p.nombre);
+  fin.forEach(function(x){ if(!D.compras.some(function(cc){ return !cc.hecho && normName(cc.nombre)===normName(x.nombre); })) D.compras.push({id:uid()+Math.floor(Math.random()*1000),nombre:x.nombre,cantidad:x.max||null,unidad:x.max?x.unidad:"",cat:x.cat||"Otros",hecho:false,origen:"Se terminó",auto:"fin"}); });
+  D.nutri.unshift({id:uid(),fecha:NX.fecha||tod(),tipo:NX.tipo,desc:(c+" "+(u==="unidad"?"":u+" de ")+p.nombre).replace(/^1 /,""),cal:m.kcal,prot:m.prot,carb:m.carb,gras:m.gras,agua:0,desp:true});
+  NXD.abierto=null; saveD(); renderNutri(); nxdLista(); nxToast("✓ Anotado y descontado de la despensa");
+}
+async function nxdSugerir(){
+  var b=document.getElementById("nxd-btn"); if(b) b.disabled=true;
+  var f=NX.fecha||tod(), t=calcTargets(f), it=dayIntake(f), rest=Math.max(150,Math.round(t.kcal-it.cal)), restP=Math.max(0,Math.round(t.prot-it.prot));
+  var obj=NX.tipo==="Snack"||/colaci/i.test(NX.tipo)?Math.min(rest,300):NX.tipo==="Desayuno"||NX.tipo==="Merienda"?Math.min(rest,500):Math.min(rest,800);
+  setSt("nxd-st","Pensando qué podés comer con lo que tenés...","info");
+  try{
+    var txt=await callClaudeStream(profileText()+"\n\nQuiero comer ahora: "+NX.tipo+". Me quedan "+rest+" kcal y "+restP+" g de proteína para hoy. Apuntá a ~"+obj+" kcal.\nLo que tengo en casa: "+pantryText()+
+      "\nREGLA: usá SOLO lo que tengo (más sal, especias y un poco de aceite). Cantidades que no superen lo que hay. Recetas rápidas.\n"+'Dame 3 opciones distintas. Respondé SOLO con JSON: {"opciones":[{"nombre":"","minutos":10,"kcal":0,"prot":0,"carb":0,"gras":0,"ingredientes":[{"nombre":"(igual que en la despensa)","cantidad":0,"unidad":""}],"pasos":"2-3 pasos"}]}',
+      {system:MENU_SYSTEM,maxTokens:6000,effort:"low",onText:function(x){ var k=(x.match(/"nombre"\s*:\s*"[^"]+",\s*"minutos"/g)||[]).length; setSt("nxd-st","Armando opciones... "+k+" de 3","info"); }});
+    NXD.sug=parseAIJSON(txt).opciones||[]; setSt("nxd-st","");
+  }catch(e){ setSt("nxd-st",esc(e.message),"err"); }
+  if(b) b.disabled=false; nxdPintarSug();
+}
+function nxdPintarSug(){
+  var el=document.getElementById("nxd-sug"); if(!el) return;
+  if(!NXD.sug||!NXD.sug.length){ el.innerHTML=""; return; }
+  el.innerHTML=NXD.sug.map(function(o,i){ return '<div style="border:1px solid #9FE1CB;background:#F0FBF5;border-radius:12px;padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="min-width:0"><strong>'+esc(o.nombre)+'</strong><div style="font-size:11px;color:#666">'+Math.round(o.kcal||0)+' kcal · P '+Math.round(o.prot||0)+' g'+(o.minutos?' · ⏱ '+o.minutos+' min':'')+'</div></div><button class="btn btn-sm btn-green" style="flex:none" onclick="nxdElegir('+i+')">Comí esto</button></div><div style="font-size:11px;color:#555;margin-top:4px">'+(o.ingredientes||[]).map(function(g){ return esc(g.nombre)+(g.cantidad?' '+esc(g.cantidad)+' '+esc(g.unidad||''):''); }).join(" · ")+'</div>'+(o.pasos?'<details><summary style="font-size:11px;color:#185FA5;cursor:pointer;margin-top:4px">Cómo se hace</summary><div style="font-size:12px;color:#555;white-space:pre-line;margin-top:4px">'+esc(o.pasos)+'</div></details>':'')+'</div>'; }).join("");
+}
+function nxdElegir(i){
+  var o=NXD.sug[i]; if(!o) return;
+  var antes=despFoto();
+  (o.ingredientes||[]).forEach(function(g){ nxdDescontar(g.nombre,g.cantidad,g.unidad); });
+  var fin=[]; D.despensa=D.despensa.filter(function(x){ if(x.cantidad!=null&&x.cantidad<=0.001){ fin.push(x); return false; } return true; });
+  despAnotar(antes,"Comiste: "+o.nombre);
+  fin.forEach(function(x){ if(!D.compras.some(function(cc){ return !cc.hecho && normName(cc.nombre)===normName(x.nombre); })) D.compras.push({id:uid()+Math.floor(Math.random()*1000),nombre:x.nombre,cantidad:x.max||null,unidad:x.max?x.unidad:"",cat:x.cat||"Otros",hecho:false,origen:"Se terminó",auto:"fin"}); });
+  D.nutri.unshift({id:uid(),fecha:NX.fecha||tod(),tipo:NX.tipo,desc:o.nombre,cal:Math.round(o.kcal||0),prot:Math.round(o.prot||0),carb:Math.round(o.carb||0),gras:Math.round(o.gras||0),agua:0,desp:true});
+  NXD.sug=null; saveD(); renderNutri(); nxCerrar(); nxToast("✓ "+o.nombre+" anotado y descontado de la despensa");
+}
+// ── comidas extra (colaciones) ──
+function nxExtra(){
+  var dia=(D.nutri||[]).filter(function(n){ return n.fecha===(NX.fecha||tod()); }), n=1;
+  dia.forEach(function(x){ var m=/^Colación (\d+)$/.exec(x.tipo||""); if(m) n=Math.max(n,+m[1]+1); });
+  if(n===1 && dia.some(function(x){ return x.tipo==="Snack"; })) n=2;
+  var nom=prompt("Nombre de la comida extra:", n===1?"Colación":"Colación "+n); if(!nom) return;
+  nom=nom.trim().slice(0,30); if(!nom) return;
+  nxAbrir(nom);
+}
+// ── MEDICAMENTOS Y SUPLEMENTOS con alarma ──
+var MED_PEND=(function(){ try{ return new URLSearchParams(location.search).get("med"); }catch(e){ return null; } })();
+function meds(){ var a=D.cfg.avisos&&D.cfg.avisos.meds; return Array.isArray(a)?a:(a&&typeof a==="object"?Object.values(a):[]); }
+function medLog(){ D.medLog=Array.isArray(D.medLog)?D.medLog:(fixFirebaseArrays(D.medLog)||[]); if(!Array.isArray(D.medLog)) D.medLog=[]; return D.medLog; }
+function medTomado(id,h,f){ f=f||tod(); return medLog().some(function(x){ return x.fecha===f && x.med==id && x.hora===h; }); }
+function medTomar(id,h){
+  if(medTomado(id,h)) return;
+  medLog().unshift({id:uid(),fecha:tod(),med:id,hora:h,t:new Date().toTimeString().slice(0,5)});
+  D.medLog=D.medLog.filter(function(x){ return x.fecha>=addDays(tod(),-60); });
+  saveD();
+  try{ avPost({tomado:tod()+"|"+id+"|"+h}).catch(function(){}); }catch(e){}
+  var m=meds().filter(function(x){ return x.id==id; })[0]; uiToast("💊 "+(m?m.nombre:"Listo")+": anotado ✓");
+  try{ rInicio(); }catch(e){} try{ rMeds(); }catch(e){}
+}
+function medGuardarLista(l){ var p=avPrefs(); p.meds=l; D.cfg.avisos=p; saveD(); try{ avSub().then(function(sub){ if(!sub) return; var pr=avPrefs(); pr.tz=Intl.DateTimeFormat().resolvedOptions().timeZone; return avPost({prefs:pr}); }).catch(function(){}); }catch(e){} rMeds(); }
+function medAgregar(){
+  var n=gv("md-n").trim(); if(!n){ setSt("md-st","Poné el nombre.","err"); return; }
+  var hs=[].map.call(document.querySelectorAll(".md-h"),function(x){ return x.value; }).filter(function(x){ return /^\d{1,2}:\d{2}$/.test(x); });
+  if(!hs.length){ setSt("md-st","Poné al menos un horario.","err"); return; }
+  var l=meds().filter(function(x){ return x.id!=gv("md-id"); });
+  l.push({id:gv("md-id")||String(uid()),nombre:n,dosis:gv("md-d").trim(),horas:hs.sort(),on:true,alarma:document.getElementById("md-al").checked});
+  medGuardarLista(l); setSt("md-st","Guardado ✓ "+(avSupported()?"Te aviso a esa hora.":""),"ok");
+}
+function medEditar(id){ var m=meds().filter(function(x){ return x.id==id; })[0]; if(!m) return; MED_ED=m; rMeds(); document.getElementById("md-n").focus(); }
+function medBorrar(id){ medGuardarLista(meds().filter(function(x){ return x.id!=id; })); }
+function medOnOff(id){ medGuardarLista(meds().map(function(x){ if(x.id==id) x.on=!x.on; return x; })); }
+var MED_ED=null;
+function medHoraAdd(v){ var l=document.getElementById("md-hs"); if(!l) return; var s=document.createElement("span"); s.style.cssText="display:inline-flex;align-items:center;gap:2px;margin:0 6px 6px 0"; s.innerHTML='<input type="time" class="md-h" value="'+(v||"09:00")+'" style="width:auto;padding:6px 8px"><button class="db" onclick="this.parentNode.remove()" aria-label="Quitar horario">&#x2715;</button>'; l.appendChild(s); }
+function rMeds(){
+  var el=document.getElementById("md-card"); if(!el) return;
+  var l=meds(), e=MED_ED, html='<div class="sttl">💊 Medicamentos y suplementos</div><div style="font-size:12px;color:#666;margin-bottom:10px">Te aviso al celular a cada hora, con alarma. Si no lo marcás como tomado, te lo recuerdo a los 15 y a los 30 minutos.</div>';
+  l.forEach(function(m){
+    var hoy=(m.horas||[]).map(function(h){ return '<span class="badge '+(medTomado(m.id,h)?'b-gr':'b-gy')+'" style="margin-right:3px">'+(medTomado(m.id,h)?'✓ ':'')+esc(h)+'</span>'; }).join("");
+    html+='<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #f0ede8'+(m.on===false?';opacity:.5':'')+'"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:14px">'+esc(m.nombre)+(m.dosis?' <span style="font-weight:400;color:#888;font-size:12px">· '+esc(m.dosis)+'</span>':'')+'</div><div style="margin-top:3px">'+hoy+(m.alarma?' <span style="font-size:11px">⏰</span>':'')+'</div></div><button class="btn btn-sm" onclick="medOnOff(\''+m.id+'\')">'+(m.on===false?'Activar':'Pausar')+'</button><button class="btn btn-sm" onclick="medEditar(\''+m.id+'\')" aria-label="Editar">✏️</button><button class="db" onclick="medBorrar(\''+m.id+'\')" aria-label="Borrar">&#x2715;</button></div>';
+  });
+  html+='<div style="background:#f7f6f2;border-radius:10px;padding:10px;margin-top:10px"><input type="hidden" id="md-id" value="'+(e?esc(e.id):"")+'"><div class="fr"><div class="fld"><label>Nombre</label><input type="text" id="md-n" placeholder="Ácido fólico, hierro, ibuprofeno..." value="'+(e?esc(e.nombre):"")+'"></div><div class="fld"><label>Dosis (opcional)</label><input type="text" id="md-d" placeholder="1 comprimido" value="'+(e?esc(e.dosis||""):"")+'"></div></div>'+
+    '<div style="font-size:11px;color:#888;font-weight:700;text-transform:uppercase;margin:8px 0 4px">Horarios</div><div id="md-hs"></div><button class="btn btn-sm" onclick="medHoraAdd()">+ otro horario</button>'+
+    '<label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0"><input type="checkbox" id="md-al" '+(!e||e.alarma!==false?'checked':'')+'> ⏰ Con alarma (queda en pantalla y vuelve a avisar)</label>'+
+    '<div style="display:flex;gap:6px"><button class="btn btn-p" onclick="medAgregar()">'+(e?'Guardar cambios':'+ Agregar')+'</button>'+(e?'<button class="btn" onclick="MED_ED=null;rMeds()">Cancelar</button>':'')+'</div><div id="md-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></div>';
+  el.innerHTML=html;
+  ((e&&e.horas)||["09:00"]).forEach(function(h){ medHoraAdd(h); });
+  MED_ED=null;
+}
+function medPreguntar(clave){
+  var p=String(clave||"").split("|"), m=meds().filter(function(x){ return x.id==p[0]; })[0]; if(!m) return;
+  var h=p[1]||"";
+  if(medTomado(m.id,h)){ uiToast("💊 "+m.nombre+" de las "+h+" ya está anotado ✓"); return; }
+  uiToast("💊 ¿Tomaste "+m.nombre+(m.dosis?" ("+m.dosis+")":"")+"?","Sí, ya lo tomé",function(){ medTomar(m.id,h); },15000);
+}
+(function(){
+  // ── despensa: guardar nutrientes que manda la IA al cargar ──
+  var _atp=addToPantry; addToPantry=function(items){
+    var r=_atp.apply(this,arguments);
+    (items||[]).forEach(function(it){ if(!it||it.kcal100==null) return; var p=findPantry(it.nombre); if(p&&p.kcal100==null){ p.kcal100=+it.kcal100; p.prot100=+it.prot100||0; p.carb100=+it.carb100||0; p.gras100=+it.gras100||0; if(it.gUnidad) p.gUnidad=+it.gUnidad; } });
+    return r;
+  };
+  // muestra calorías en cada alimento de la despensa
+  var _rd=rDespensa; rDespensa=function(){
+    _rd.apply(this,arguments);
+    if(typeof CK_VISTA!=="undefined" && CK_VISTA!=="tengo") return;
+    var el=document.getElementById("desp-list"); if(!el) return;
+    el.querySelectorAll("input[onchange^='updDesp(']").forEach(function(inp){
+      var id=+(/updDesp\((\d+)/.exec(inp.getAttribute("onchange"))||[])[1], p=(D.despensa||[]).filter(function(x){ return x.id===id; })[0]; if(!p) return;
+      var row=inp.closest("div[style*='padding:6px 0']")||inp.parentNode.parentNode, t=despNutTxt(p);
+      if(row && !row.querySelector(".dn")){ var d=document.createElement("div"); d.className="dn"; d.style.cssText="font-size:10px;color:"+(t?"#1D9E75":"#bbb")+";margin-top:2px"; d.textContent=t?"🔥 "+t:"sin datos de calorías"; row.appendChild(d); }
+    });
+    var falt=(D.despensa||[]).filter(function(p){ return !despNut(p); }).length;
+    if(falt && getAIKey()){ var b=document.createElement("button"); b.className="btn btn-sm"; b.style.marginTop="8px"; b.textContent="🔥 Calcular calorías de "+falt+" alimento"+(falt>1?"s":""); b.onclick=function(){ b.disabled=true; b.textContent="Calculando..."; despNutIA(true).then(function(n){ uiToast(n?"🔥 Listo: "+n+" alimentos con calorías":"No pude calcularlos"); }); }; el.appendChild(b); }
+  };
+  var _rc=rCocina; rCocina=function(){ _rc.apply(this,arguments); try{ rMenuModo(); }catch(e){} if(getAIKey()) despNutIA(false); };
+  // ── menú: modo ──
+  var ped=document.getElementById("ck-pedido");
+  if(ped && !document.getElementById("ck-modo")){
+    var sel=document.createElement("select"); sel.id="ck-modo"; sel.style.cssText="width:auto;border:1px solid #e5e5e0;border-radius:8px;padding:8px;font-size:13px";
+    sel.innerHTML='<option value="solo">🏠 Solo con lo que tengo</option><option value="comprar">🛒 Puedo comprar lo que falte</option>';
+    sel.onchange=function(){ D.cfg.menuModo=this.value; saveD(); rMenuModo(); try{ if(listaAuto()) saveD(); rCompras(); rCocinaResumen(); }catch(e){} };
+    ped.parentNode.insertBefore(sel,ped);
+    var ayuda=document.createElement("div"); ayuda.id="ck-modo-txt"; ayuda.style.cssText="font-size:11px;color:#888;margin:-2px 0 8px"; ped.parentNode.parentNode.insertBefore(ayuda,ped.parentNode.nextSibling);
+  }
+  window.rMenuModo=function(){ var s=document.getElementById("ck-modo"), t=document.getElementById("ck-modo-txt"); if(s) s.value=menuModo(); if(t) t.textContent=menuModo()==="solo"?"Arma las comidas solo con tu despensa (más sal, especias y aceite) y no agrega nada a la lista de compras.":"Usa primero lo que tenés y pide comprar solo lo que haga falta."; };
+  var _pt=pantryText; pantryText=function(){
+    var s=_pt.apply(this,arguments);
+    if(!D.despensa.length) return s+(menuModo()==="solo"?"\nOJO: la despensa está vacía; armá comidas mínimas y avisalo en 'consejo'.":"");
+    if(menuModo()==="solo") return s+"\n\nREGLA ESTRICTA: usá SOLAMENTE alimentos de esta despensa (más sal, pimienta, especias, aceite y agua). No inventes ingredientes que no estén en la lista. No superes las cantidades disponibles sumando todos los días. En cada ingrediente usá exactamente el mismo nombre que en la despensa y enDespensa=true. 'compras' tiene que ser una lista vacía []. Si no alcanza para todo, hacé comidas más simples, repetí platos o bajá porciones, y explicalo en 'consejo'.";
+    return s+"\n\nREGLA: armá el menú alrededor de lo que hay en la despensa: al menos 3 de cada 4 ingredientes tienen que salir de ahí, usando exactamente el mismo nombre. Comprá solo lo indispensable para completar.";
+  };
+  var _fm=faltantesMenu; faltantesMenu=function(){ if(menuModo()==="solo") return []; return _fm.apply(this,arguments).filter(function(f){ return !esBasico(f.nombre); }); };
+  // después de armar el menú: cuánto sale de la despensa
+  var _gm=generarMenu; generarMenu=async function(){
+    var antes=(D.menus||[]).map(function(m){ return m.id; }).join();
+    await _gm.apply(this,arguments);
+    var nuevos=(D.menus||[]).filter(function(m){ return antes.indexOf(String(m.id))<0; }); if(!nuevos.length) return;
+    var si=0,no=[];
+    nuevos.forEach(function(m){ (m.comidas||[]).forEach(function(c){ (c.ingredientes||[]).forEach(function(g){ if(esBasico(g.nombre)) return; if(findPantry(g.nombre)) si++; else if(no.indexOf(g.nombre)<0) no.push(g.nombre); }); }); });
+    var st=document.getElementById("ck-st"); if(st&&st.style.display!=="none") st.innerHTML+='<br><small>🏠 '+si+' ingredientes salen de tu despensa'+(no.length?' · 🛒 hay que comprar: '+no.slice(0,6).map(esc).join(", ")+(no.length>6?"…":""):' · no hace falta comprar nada')+'</small>';
+    try{ if(listaAuto()) saveD(); rCompras(); rCocinaResumen(); }catch(e){}
+  };
+  // ── nutrición: pestaña "Mi despensa" y comidas extra ──
+  var tabs=document.querySelector("#nx-sheet .nx-tab")?document.querySelector("#nx-sheet .nx-tab").parentNode:null;
+  if(tabs && !tabs.querySelector('[data-p="desp"]')){
+    var b=document.createElement("button"); b.className="nx-tab"; b.dataset.p="desp"; b.setAttribute("onclick","nxPest('desp')"); b.textContent="🏠 Despensa"; tabs.insertBefore(b,tabs.children[1]);
+    var body=document.querySelector("#nx-sheet .nx-body"), pd=document.createElement("div"); pd.id="nx-p-desp"; pd.style.display="none"; body.insertBefore(pd,document.getElementById("nx-p-manual"));
+    tabs.querySelectorAll(".nx-tab").forEach(function(x){ x.style.fontSize="12px"; x.style.padding="8px 4px"; });
+  }
+  var _np=nxPest; nxPest=function(p){ var pd=document.getElementById("nx-p-desp"); if(pd) pd.style.display=p==="desp"?"block":"none"; _np.apply(this,arguments); if(p==="desp") nxdLista(); };
+  var _nh=nxHead; nxHead=function(){ _nh.apply(this,arguments); var h=document.getElementById("nx-shead"); if(h && ["Desayuno","Almuerzo","Merienda","Cena","Snack","Pre-entreno","Post-entreno"].indexOf(NX.tipo)<0){ var c=h.querySelector("div"); if(c) c.insertAdjacentHTML("afterbegin",'<button class="nx-chip on">'+esc(NX.tipo)+'</button>'); } var sn=h&&h.querySelectorAll(".nx-chip"); if(sn) sn.forEach(function(x){ if(x.textContent==="Snack") x.textContent="Colación"; }); };
+  // la carga manual acepta cualquier nombre de comida
+  var _an=addNutri; addNutri=function(){ var ti=document.getElementById("n-ti"); if(ti && NX.tipo && ![].some.call(ti.options,function(o){ return o.value===NX.tipo; })){ var o=document.createElement("option"); o.value=o.textContent=NX.tipo; ti.appendChild(o); } return _an.apply(this,arguments); };
+  // secciones: Colación aparte, Pre/Post entreno aparte y las comidas extra que agregues
+  NX_COMIDAS.length=0;
+  [{k:"Desayuno",ic:"☀️",t:["Desayuno"]},{k:"Snack",ic:"🍎",n:"Colación",t:["Snack","Colación"]},{k:"Almuerzo",ic:"🍽",t:["Almuerzo"]},{k:"Merienda",ic:"☕",t:["Merienda"]},{k:"Cena",ic:"🌙",t:["Cena"]},{k:"Pre-entreno",ic:"⚡",n:"Pre y post entreno",t:["Pre-entreno","Post-entreno"],opc:true}].forEach(function(x){ NX_COMIDAS.push(x); });
+  var _rn=renderNutri; renderNutri=function(){
+    var f=NX.fecha||tod(), conoc={};
+    NX_COMIDAS.forEach(function(g){ if(!g.extra) g.t.forEach(function(t){ conoc[t]=1; }); });
+    for(var i=NX_COMIDAS.length-1;i>=0;i--) if(NX_COMIDAS[i].extra) NX_COMIDAS.splice(i,1);
+    var extras=[]; (D.nutri||[]).forEach(function(n){ if(n.fecha===f && n.tipo && !conoc[n.tipo] && extras.indexOf(n.tipo)<0) extras.push(n.tipo); });
+    extras.sort().forEach(function(t){ NX_COMIDAS.push({k:t,ic:"🍏",t:[t],extra:true}); });
+    var ent=NX_COMIDAS.filter(function(g){ return g.opc; })[0], hayEnt=(D.nutri||[]).some(function(n){ return n.fecha===f && (n.tipo==="Pre-entreno"||n.tipo==="Post-entreno"); }) || ["runs","gym","bici"].some(function(k){ return (D[k]||[]).some(function(x){ return x.fecha===f; }); }) || (D.plan||[]).some(function(p){ return p.fecha===f && p.tipo!=="Descanso"; });
+    var guard=null; if(ent && !hayEnt){ guard=NX_COMIDAS.indexOf(ent); NX_COMIDAS.splice(guard,1); }
+    _rn.apply(this,arguments);
+    if(guard!=null) NX_COMIDAS.splice(guard,0,ent);
+    var root=document.getElementById("nx-root");
+    if(root && !root.querySelector(".nx-extra")){ var d=document.createElement("button"); d.className="btn btn-full nx-extra"; d.style.cssText="margin-bottom:14px;border-style:dashed"; d.textContent="+ Agregar otra comida (colación, cena tarde...)"; d.onclick=nxExtra; root.appendChild(d); }
+  };
+  // ── medicamentos: tarjeta en Avisos, Inicio y alarma ──
+  var _ra=rAvisos; rAvisos=async function(){
+    await _ra.apply(this,arguments);
+    var body=document.getElementById("av-body"); if(!body) return;
+    var card=document.getElementById("md-card");
+    if(!card){ card=document.createElement("div"); card.id="md-card"; card.className="card c-pu"; var av=body.closest(".card"); (av&&av.parentNode?av.parentNode:body.parentNode).insertBefore(card,av?av.nextSibling:null); }
+    rMeds();
+  };
+  var _rec=recomendaciones; recomendaciones=function(){
+    var r=_rec.apply(this,arguments), ahora=new Date().toTimeString().slice(0,5);
+    meds().forEach(function(m){ if(m.on===false) return; (m.horas||[]).forEach(function(h){ if(h<=ahora && !medTomado(m.id,h)) r.push({p:96,icon:"💊",titulo:m.nombre+(m.dosis?" · "+m.dosis:""),texto:"Era a las "+h+". ¿Ya lo tomaste?",btn:{l:"✓ Ya lo tomé",fn:"medTomar('"+m.id+"','"+h+"')"}}); }); });
+    r.sort(function(a,b){ return b.p-a.p; });
+    return r;
+  };
+  if(typeof qaMenu==="function"){ var _qm=qaMenu; qaMenu=function(){ _qm.apply(this,arguments); if(!meds().length) return; var g=document.querySelector("#qa-sheet .qa-g"); if(g){ var b=document.createElement("button"); b.className="qa-b"; b.innerHTML="<span>💊</span>Medicamento"; b.onclick=function(){ qaCerrar(); var pend=[]; var ahora=new Date().toTimeString().slice(0,5); meds().forEach(function(m){ (m.horas||[]).forEach(function(h){ if(!medTomado(m.id,h)) pend.push([m,h]); }); }); pend.sort(function(a,b){ return Math.abs(a[1]<ahora?1:0)-Math.abs(b[1]<ahora?1:0); }); var x=pend.filter(function(p){ return p[1]<=ahora; }).pop()||pend[0]; if(x) medTomar(x[0].id,x[1]); else uiToast("💊 Ya tomaste todo lo de hoy ✓"); }; g.insertBefore(b,g.children[1]); } }; }
+  // abrir desde el aviso
+  if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("message",function(e){ try{ if(e.data&&e.data.type==="goTab"){ var m=new URL(e.data.url,location.href).searchParams.get("med"); if(m) setTimeout(function(){ medPreguntar(m); },400); } }catch(x){} });
+  var _en=enterApp; enterApp=async function(){ await _en.apply(this,arguments); if(MED_PEND){ var m=MED_PEND; MED_PEND=null; setTimeout(function(){ medPreguntar(m); },800); } };
 })();
 </script>
 </body>

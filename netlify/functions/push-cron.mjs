@@ -42,6 +42,20 @@ export default async () => {
     if (toca("20:00", now)) for (const t of man.turnos || []) add("turnoM" + t.titulo + t.hora, { title: "📅 Mañana: " + t.titulo, body: (t.hora ? "A las " + t.hora + ". " : "") + (t.nota || ""), url: "/?tab=emb", tag: "turno" });
     if (hoy.vit && toca(hoy.vit, now)) add("vit", { title: "💊 Vitaminas", body: "¿Ya tomaste lo que te indicó tu obstetra? Marcalo en la app.", url: "/?tab=emb", tag: "vit" });
 
+    // Medicamentos y suplementos: a la hora, y si no se marcó como tomado, de nuevo a los 15 y a los 30 minutos
+    for (const m of (Array.isArray(pr.meds) ? pr.meds : Object.values(pr.meds || {}))) {
+      if (!m || m.on === false || !m.nombre) continue;
+      for (const h of m.horas || []) {
+        const t = toMin(h); if (t < 0) continue;
+        const clave = `${now.fecha}|${m.id}|${h}`, ya = rec.tomados && rec.tomados[clave];
+        const url = "/?tab=inicio&med=" + encodeURIComponent(m.id + "|" + h);
+        if (toca(h, now)) add("med" + m.id + h, { title: "💊 Hora de: " + m.nombre, body: (m.dosis ? m.dosis + " · " : "") + "Tocá para marcarlo como tomado.", url, tag: "med" + m.id, alarma: m.alarma !== false });
+        if (m.alarma !== false && !ya) for (const extra of [15, 30]) {
+          if (toca(`${Math.floor((t + extra) / 60) % 24}:${String((t + extra) % 60).padStart(2, "0")}`, now)) add("med" + m.id + h + "+" + extra, { title: "⏰ ¿Tomaste " + m.nombre + "?", body: "Era a las " + h + (m.dosis ? " · " + m.dosis : "") + ". Tocá para marcarlo.", url, tag: "med" + m.id, alarma: true });
+        }
+      }
+    }
+
     for (const a of avisos) await sendToUser(wp, rec, a);
     // limpiar registros de envíos de más de 3 días
     const lim = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);

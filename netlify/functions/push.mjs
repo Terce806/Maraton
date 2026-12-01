@@ -28,6 +28,12 @@ export default async (req) => {
   if (body.unsubscribe) rec.subs = (rec.subs || []).filter((x) => x.endpoint !== body.unsubscribe);
   if (body.prefs) rec.prefs = body.prefs;
   if (body.agenda) rec.agenda = body.agenda;
+  if (body.tomado && typeof body.tomado === "string") {
+    rec.tomados = rec.tomados || {};
+    rec.tomados[body.tomado.slice(0, 120)] = 1;
+    const lim = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
+    for (const k of Object.keys(rec.tomados)) if (k.slice(0, 10) < lim) delete rec.tomados[k];
+  }
   rec.updated = new Date().toISOString();
 
   let enviados = null; const errores = [];
