@@ -7704,5 +7704,176 @@ function rCasa(){
   var _lo=doLogout; doLogout=function(){ ["unsub","unsubM"].forEach(function(k){ if(CS[k]){ try{ CS[k](); }catch(e){} CS[k]=null; } }); CS.miembros=null; return _lo.apply(this,arguments); };
 })();
 </script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// EQUIPO: zapatillas y bicicletas en su propio apartado.
+// Zapatillas: vida útil, predeterminadas, por tipo de entreno, jubilar.
+// Bicis: km por bici, bici predeterminada y mantenimiento con avisos.
+// ═══════════════════════════════════════════════════════════
+var EQ_USO=["Todo uso","Entrenamientos diarios","Series y carreras"];
+var EQ_RAPIDO=["Interval training","Tempo run","Fartlek","Competencia","Serie colinas","Progresivo"];
+var EQ_MANT=[{k:"lub",t:"Lubricar la cadena",km:300,ic:"🛢"},{k:"frenos",t:"Revisar pastillas de freno",km:2500,ic:"🛑"},{k:"cadena",t:"Cambiar la cadena",km:3000,ic:"⛓"},{k:"cubiertas",t:"Revisar las cubiertas",km:4000,ic:"🛞"},{k:"service",t:"Service general",km:5000,dias:365,ic:"🔧"}];
+function eqShoeKm(s){ var k=0, n=0, ult=""; (D.runs||[]).forEach(function(r){ if(r.zapaId==s.id){ k+=parseFloat(r.dist)||0; n++; if(r.fecha>ult) ult=r.fecha; } }); return {log:k,total:(parseFloat(s.kmIni)||0)+k,n:n,ult:ult}; }
+function eqBikeKm(b){ var k=0, n=0, ult=""; (D.bici||[]).forEach(function(r){ if(r.bikeId==b.id){ k+=parseFloat(r.dist)||0; n++; if(r.fecha>ult) ult=r.fecha; } }); return {log:k,total:(parseFloat(b.kmIni)||0)+k,n:n,ult:ult}; }
+function eqActivas(){ return (D.shoes||[]).filter(function(s){ return !s.retirada; }); }
+// qué zapatilla corresponde a un entreno
+function eqZapaPara(tipo){
+  var act=eqActivas(); if(!act.length) return null;
+  var rap=EQ_RAPIDO.indexOf(tipo)>=0, quiero=rap?"Series y carreras":"Entrenamientos diarios";
+  var m=act.filter(function(s){ return s.uso===quiero; });
+  if(m.length) return m.filter(function(s){ return s.id==D.cfg.zapaDef; })[0]||m[0];
+  return act.filter(function(s){ return s.id==D.cfg.zapaDef; })[0]||(act.length===1?act[0]:null);
+}
+function eqBikePara(){ var b=D.bikes||[]; return b.filter(function(x){ return x.id==D.cfg.bikeDef; })[0]||(b.length===1?b[0]:null); }
+function eqDefZapa(id){ D.cfg.zapaDef=id; saveD(); rShoes(); }
+function eqJubilar(id){ (D.shoes||[]).forEach(function(s){ if(s.id===id){ s.retirada=s.retirada?null:tod(); if(s.retirada&&D.cfg.zapaDef==id) D.cfg.zapaDef=null; } }); saveD(); rShoes(); }
+function eqDefBike(id){ D.cfg.bikeDef=id; saveD(); rBikesGarage(); }
+function eqMantHecho(bid,k){
+  (D.bikes||[]).forEach(function(b){ if(b.id===bid){ b.mant=b.mant||{}; b.mant[k]={fecha:tod(),km:Math.round(eqBikeKm(b).total)}; } });
+  saveD(); rBikesGarage();
+}
+function eqMantEstado(b,m){
+  var r=(b.mant||{})[m.k]; if(!r) return null;
+  var tot=eqBikeKm(b).total, hecho=Math.max(0,tot-r.km), pct=hecho/m.km;
+  if(m.dias){ var d=(new Date(tod()+"T12:00:00")-new Date(r.fecha+"T12:00:00"))/86400000; pct=Math.max(pct,d/m.dias); }
+  return {km:Math.round(hecho),pct:pct,fecha:r.fecha};
+}
+function eqForm(id,abrir){ var c=document.getElementById(id); if(!c) return; var show=abrir===undefined?c.style.display==="none":abrir; c.style.display=show?"block":"none"; if(show) c.scrollIntoView({behavior:"smooth",block:"start"}); }
+function eqBar(pct,col){ return '<div style="background:#f0ede8;border-radius:5px;height:8px;overflow:hidden"><div style="height:100%;width:'+Math.min(100,Math.max(2,pct*100))+'%;background:'+col+'"></div></div>'; }
+// ── zapatillas ──
+rShoes=function(){
+  var grid=document.getElementById("shoe-g"), em=document.getElementById("shoe-e"); if(!grid) return;
+  populateZapa();
+  if(em) em.style.display="none";
+  var act=eqActivas(), ret=(D.shoes||[]).filter(function(s){ return s.retirada; }), html="";
+  html+='<button class="btn btn-p btn-full" style="margin-bottom:12px" onclick="clearShoeForm();eqForm(\'shoe-form\',true)">+ Agregar zapatillas</button>';
+  if(!act.length) html+='<div class="empty">Sin zapatillas. Agregá las que usás: la app suma los km de cada entreno y te avisa cuándo cambiarlas.</div>';
+  act.forEach(function(s){
+    var k=eqShoeKm(s), max=parseFloat(s.kmMax)||700, pct=k.total/max, col=pct>=0.95?"#E24B4A":pct>=0.8?"#EF9F27":"#1D9E75", def=s.id==D.cfg.zapaDef;
+    html+='<div class="card" style="padding:14px;margin-bottom:10px'+(def?';border:2px solid #1D9E75':'')+'">';
+    html+='<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="min-width:0"><div style="font-weight:800;font-size:15px">👟 '+esc(s.nombre)+'</div><div style="font-size:12px;color:#888">'+esc(s.marca||"")+(s.uso&&s.uso!=="Todo uso"?' · '+esc(s.uso.toLowerCase()):'')+(def?' · <strong style="color:#1D9E75">predeterminadas</strong>':'')+'</div></div>'+
+      '<div style="text-align:right;flex:none"><div style="font-size:22px;font-weight:800;color:'+col+'">'+Math.round(k.total)+'</div><div style="font-size:11px;color:#888">de '+max+' km</div></div></div>';
+    html+='<div style="margin:10px 0 4px">'+eqBar(pct,col)+'</div>';
+    html+='<div style="display:flex;justify-content:space-between;font-size:11px;color:#666"><span>'+(pct>=1?'<strong style="color:#E24B4A">Pasaron su vida útil</strong>':pct>=0.8?'<strong style="color:'+col+'">Quedan '+Math.round(max-k.total)+' km: pensá en el reemplazo</strong>':'Quedan '+Math.round(max-k.total)+' km')+'</span><span>'+k.n+' entrenos'+(k.ult?' · último '+fD(k.ult):'')+'</span></div>';
+    html+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'+(def?'':'<button class="btn btn-sm" onclick="eqDefZapa('+s.id+')">⭐ Predeterminadas</button>')+'<button class="btn btn-sm" onclick="openShoeDetail('+s.id+')">🔍 Historial</button><button class="btn btn-sm" onclick="editShoe('+s.id+')">✏️ Editar</button><button class="btn btn-sm" onclick="eqJubilar('+s.id+')">🏁 Jubilar</button></div></div>';
+  });
+  if(ret.length){
+    html+='<details class="card" style="padding:12px 14px"><summary style="font-weight:700;cursor:pointer;font-size:13px">🏁 Jubiladas ('+ret.length+')</summary>';
+    ret.forEach(function(s){ var k=eqShoeKm(s); html+='<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #f0ede8;margin-top:6px"><div style="flex:1;font-size:13px"><strong>'+esc(s.nombre)+'</strong><div style="font-size:11px;color:#888">'+Math.round(k.total)+' km · '+k.n+' entrenos · jubiladas el '+fD(s.retirada)+'</div></div><button class="btn btn-sm" onclick="eqJubilar('+s.id+')">Volver a usar</button><button class="db" onclick="delShoe('+s.id+')">&#x2715;</button></div>'; });
+    html+='</details>';
+  }
+  if(act.length) html+='<div style="font-size:11px;color:#888;margin:4px 2px 12px">💡 Los entrenos nuevos (a mano o desde Strava) usan solas tus zapatillas predeterminadas. Si marcás unas para "Series y carreras", se usan en series, tempo y competencias.</div>';
+  grid.style.display="block"; grid.innerHTML=html;
+};
+// ── bicicletas ──
+rBikesGarage=function(){
+  D.bikes=D.bikes||[];
+  var grid=document.getElementById("bikes-grid"); if(!grid) return;
+  var html='<button class="btn btn-p btn-full" style="margin-bottom:12px" onclick="clearBikeForm();eqForm(\'bike-form\',true)">+ Agregar bicicleta</button>';
+  if(!D.bikes.length) html+='<div class="empty">Sin bicicletas. Agregá la tuya: la app suma los km de cada salida y te avisa cuándo toca el mantenimiento.</div>';
+  D.bikes.forEach(function(b){
+    var k=eqBikeKm(b), def=b.id==D.cfg.bikeDef || D.bikes.length===1;
+    html+='<div class="card" style="padding:14px;margin-bottom:10px'+(def&&D.bikes.length>1?';border:2px solid #2196F3':'')+'">';
+    html+='<div style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><div style="font-weight:800;font-size:15px">🚲 '+esc(b.nombre)+'</div><div style="font-size:12px;color:#888">'+esc(b.tipo||"")+(b.marca?' · '+esc(b.marca):'')+(def&&D.bikes.length>1?' · <strong style="color:#2196F3">predeterminada</strong>':'')+'</div></div><div style="text-align:right;flex:none"><div style="font-size:22px;font-weight:800;color:#2196F3">'+Math.round(k.total).toLocaleString("es-AR")+'</div><div style="font-size:11px;color:#888">km · '+k.n+' salidas</div></div></div>';
+    html+='<div style="font-size:12px;font-weight:700;margin:12px 0 6px">Mantenimiento</div>';
+    EQ_MANT.forEach(function(m){
+      var e=eqMantEstado(b,m), col=!e?"#ccc":e.pct>=1?"#E24B4A":e.pct>=0.8?"#EF9F27":"#1D9E75";
+      html+='<div style="display:flex;align-items:center;gap:8px;padding:5px 0"><span style="width:22px;text-align:center">'+m.ic+'</span><div style="flex:1;min-width:0"><div style="font-size:12px;display:flex;justify-content:space-between;gap:6px"><span>'+m.t+'</span><span style="color:'+(e&&e.pct>=0.8?col:'#888')+';white-space:nowrap">'+(e?(e.pct>=1?'¡toca!':e.km+' / '+m.km+' km'):'sin registro')+'</span></div>'+(e?eqBar(e.pct,col):'')+'</div><button class="btn btn-sm" style="padding:3px 8px;font-size:11px" onclick="eqMantHecho('+b.id+',\''+m.k+'\')" title="Lo hice hoy">✓ Hecho</button></div>';
+    });
+    html+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'+(def?'':'<button class="btn btn-sm" onclick="eqDefBike('+b.id+')">⭐ Predeterminada</button>')+'<button class="btn btn-sm" onclick="editBike('+b.id+')">✏️ Editar</button><button class="btn btn-sm" style="color:#E24B4A;border-color:#F7C1C1" onclick="delBike('+b.id+')">Borrar</button></div></div>';
+  });
+  if(D.bikes.length) html+='<div style="font-size:11px;color:#888;margin:4px 2px 12px">💡 Tocá "✓ Hecho" cuando hagas cada mantenimiento: desde ahí la app cuenta los km y te avisa en Inicio cuando vuelve a tocar.</div>';
+  grid.style.display="block"; grid.innerHTML=html;
+};
+(function(){
+  // ── pestaña nueva "Bicicletas" con el garage (sale de Bici, que queda para las salidas) ──
+  var nav=document.querySelector(".nav");
+  if(nav && !navBtn("bikes")){ var b=document.createElement("button"); b.className="nv"; b.setAttribute("onclick","ST('bikes',this)"); b.innerHTML="&#128690; Bicicletas"; nav.appendChild(b); }
+  var sb=navBtn("shoes"); if(sb) sb.innerHTML="&#128095; Zapatillas";
+  var bb=navBtn("bici"); if(bb) bb.innerHTML="&#128690; Salidas en bici";
+  var tp=document.getElementById("tab-perfil");
+  var tb=document.getElementById("tab-bikes");
+  if(tp && !tb){ tb=document.createElement("div"); tb.className="tab"; tb.id="tab-bikes"; tp.parentNode.insertBefore(tb,tp); }
+  var garage=document.getElementById("bike-ttl")?document.getElementById("bike-ttl").closest(".card"):null, bg=document.getElementById("bikes-grid");
+  if(garage&&tb){ garage.id="bike-form"; garage.style.display="none"; tb.appendChild(garage); }
+  if(bg&&tb) tb.appendChild(bg);
+  var sf=document.getElementById("shoe-ttl")?document.getElementById("shoe-ttl").closest(".card"):null;
+  if(sf){ sf.id="shoe-form"; sf.style.display="none";
+    // uso de las zapatillas
+    var fr=sf.querySelector(".fr"); if(fr && !document.getElementById("sh-uso")){ var f=document.createElement("div"); f.className="fld"; f.innerHTML='<label>Las uso para</label><select id="sh-uso">'+EQ_USO.map(function(u){ return '<option>'+u+'</option>'; }).join("")+'</select>'; fr.appendChild(f); }
+  }
+  // ── menú: Calendario aparte y grupo Equipo ──
+  MENU_GROUPS.length=0;
+  [{t:"Hoy",ids:["inicio"].concat(embOn()?["emb"]:[]).concat(["mascota","comp"])},
+   {t:"Calendario",ids:["cal"]},
+   {t:"Comida",ids:["cocina","nutri"]},
+   {t:"Entrenamiento",ids:["plan","runs","gym","bici","trekking","carreras"]},
+   {t:"Equipo",ids:["shoes","bikes"]},
+   {t:"Cuerpo y progreso",ids:["sleep","progreso","dash","perfil"]}].forEach(function(g){ MENU_GROUPS.push(g); });
+  try{ buildDrawer(); }catch(e){}
+  var _ST4=ST; ST=function(id,btn){ _ST4.apply(this,arguments); if(id==="bikes") rBikesGarage(); };
+  if(typeof syRender==="function"){ var _sr=syRender; syRender=function(){ _sr.apply(this,arguments); var on=document.querySelector(".tab.on"); if(on&&on.id==="tab-bikes") rBikesGarage(); }; }
+  // ── formularios: se abren al editar y se cierran al guardar ──
+  var _es=editShoe; editShoe=function(id){ eqForm("shoe-form",true); _es.apply(this,arguments); var s=(D.shoes||[]).filter(function(x){ return x.id===id; })[0]; var u=document.getElementById("sh-uso"); if(u) u.value=(s&&s.uso)||"Todo uso"; };
+  var _as=addShoe; addShoe=function(){
+    var eid=parseInt(gv("sh-edit-id"))||null, viejo=eid?(D.shoes||[]).filter(function(x){ return x.id===eid; })[0]:null, uso=gv("sh-uso")||"Todo uso", n=gv("sh-n");
+    _as.apply(this,arguments); if(!n) return;
+    var nuevo=eid?(D.shoes||[]).filter(function(x){ return x.id===eid; })[0]:(D.shoes||[])[D.shoes.length-1];
+    if(nuevo){ if(viejo) ["retirada"].forEach(function(k){ if(viejo[k]) nuevo[k]=viejo[k]; }); nuevo.uso=uso; if(!D.cfg.zapaDef && eqActivas().length===1) D.cfg.zapaDef=nuevo.id; saveD(); }
+    eqForm("shoe-form",false); rShoes();
+  };
+  var _cs=cancelShoeEdit; cancelShoeEdit=function(){ _cs.apply(this,arguments); eqForm("shoe-form",false); };
+  var _eb=editBike; editBike=function(){ eqForm("bike-form",true); _eb.apply(this,arguments); };
+  var _ab=addBike; addBike=function(){
+    var eid=parseInt(gv("bike-edit-id"))||null, viejo=eid?(D.bikes||[]).filter(function(x){ return x.id===eid; })[0]:null, n=gv("bk-nm");
+    _ab.apply(this,arguments); if(!n) return;
+    if(viejo&&viejo.mant){ (D.bikes||[]).forEach(function(x){ if(x.id===eid) x.mant=viejo.mant; }); saveD(); }
+    eqForm("bike-form",false); rBikesGarage();
+  };
+  var _cb=cancelBikeEdit; cancelBikeEdit=function(){ _cb.apply(this,arguments); eqForm("bike-form",false); };
+  // ── zapatillas: sin las jubiladas y con la predeterminada ya elegida ──
+  var _pz=populateZapa; populateZapa=function(){
+    _pz.apply(this,arguments);
+    ["r-zp","tk-zp"].forEach(function(id){
+      var sel=document.getElementById(id); if(!sel) return;
+      Array.prototype.slice.call(sel.options).forEach(function(o){ var s=(D.shoes||[]).filter(function(x){ return String(x.id)===o.value; })[0]; if(s&&s.retirada&&sel.value!==o.value) o.remove(); });
+      if(id==="r-zp" && !sel.value && !gv("r-edit-id")){ var z=eqZapaPara(gv("r-ti")); if(z) sel.value=String(z.id); }
+    });
+  };
+  var rti=document.getElementById("r-ti");
+  if(rti) rti.addEventListener("change",function(){ if(gv("r-edit-id")) return; var z=eqZapaPara(this.value), sel=document.getElementById("r-zp"); if(z&&sel) sel.value=String(z.id); });
+  // ── bici: elegir con qué bici saliste ──
+  var bfr=document.getElementById("bc-fe")?document.getElementById("bc-fe").closest(".fr"):null;
+  if(bfr && !document.getElementById("bc-bike")){ var f2=document.createElement("div"); f2.className="fld"; f2.innerHTML='<label>Bicicleta</label><select id="bc-bike"></select>'; bfr.appendChild(f2); }
+  function bikeSel(val){ var s=document.getElementById("bc-bike"); if(!s) return; s.innerHTML='<option value="">-- ninguna --</option>'+(D.bikes||[]).map(function(b){ return '<option value="'+b.id+'">'+esc(b.nombre)+'</option>'; }).join(""); var d=eqBikePara(); s.value=val!=null?String(val):(d?String(d.id):""); }
+  var _rb=rBici; rBici=function(){ _rb.apply(this,arguments); if(!gv("bici-edit-id")) bikeSel(); };
+  var _ebi=editBici; editBici=function(id){ _ebi.apply(this,arguments); var r=(D.bici||[]).filter(function(x){ return x.id===id; })[0]; bikeSel(r&&r.bikeId?r.bikeId:""); };
+  var _sbi=saveBici; saveBici=function(){
+    var bid=gv("bc-bike"), eid=parseInt(gv("bici-edit-id"))||null, antes=(D.bici||[]).map(function(x){ return x.id; });
+    _sbi.apply(this,arguments);
+    var r=eid?(D.bici||[]).filter(function(x){ return x.id===eid; })[0]:(D.bici||[]).filter(function(x){ return antes.indexOf(x.id)<0; })[0];
+    if(r){ r.bikeId=bid?parseInt(bid):null; saveD(); }
+    bikeSel();
+  };
+  // ── Strava: los entrenos que entran usan el equipo predeterminado ──
+  if(typeof stMerge==="function"){
+    var _sm=stMerge; stMerge=function(lista){
+      var r=_sm.apply(this,arguments);
+      (D.runs||[]).forEach(function(x){ if(x.stravaId && !x.zapaId && !x.zapaAuto){ var z=eqZapaPara(x.tipo); if(z){ x.zapaId=z.id; x.zapaAuto=1; } } });
+      var bk=eqBikePara(); if(bk) (D.bici||[]).forEach(function(x){ if(x.stravaId && !x.bikeId && !x.bikeAuto && x.fecha>=(bk.fecha||"")){ x.bikeId=bk.id; x.bikeAuto=1; } });
+      return r;
+    };
+  }
+  // ── avisos en Inicio: zapatillas gastadas y mantenimiento de la bici ──
+  var _rec=recomendaciones; recomendaciones=function(){
+    var r=_rec.apply(this,arguments);
+    eqActivas().forEach(function(s){ var k=eqShoeKm(s), max=parseFloat(s.kmMax)||700; if(k.total>=max*0.9) r.push({p:k.total>=max?57:44,icon:"👟",titulo:"Tus "+s.nombre+" tienen "+Math.round(k.total)+" km",texto:k.total>=max?"Pasaron su vida útil: correr con suela gastada aumenta el riesgo de lesión.":"Les quedan "+Math.round(max-k.total)+" km. Andá pensando en el reemplazo.",btn:{l:"Ver equipo",go:"shoes"}}); });
+    (D.bikes||[]).forEach(function(b){ EQ_MANT.forEach(function(m){ var e=eqMantEstado(b,m); if(e&&e.pct>=1) r.push({p:46,icon:m.ic,titulo:m.t+" · "+b.nombre,texto:"Pasaron "+e.km+" km desde la última vez ("+fD(e.fecha)+").",btn:{l:"✓ Ya lo hice",fn:"eqMantHecho("+b.id+",'"+m.k+"');rInicio()"}}); }); });
+    r.sort(function(a,b){ return b.p-a.p; });
+    return r;
+  };
+})();
+</script>
 </body>
 </html>
