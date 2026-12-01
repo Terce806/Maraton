@@ -32,6 +32,16 @@ export default async () => {
     if (pr.pesaje && pr.pesaje.on && now.dia === Number(pr.pesaje.dia ?? 1) && toca(pr.pesaje.hora, now)) add("pesaje", { title: "⚖️ Toca pesarse", body: "En ayunas, después del baño. Cargalo en la app.", url: "/?tab=perfil", tag: "pesaje" });
     if (pr.sueno && pr.sueno.on && toca(pr.sueno.hora, now)) add("sueno", { title: "🌙 ¿Cómo dormiste?", body: "Cargá tu sueño: ajusta tu energía y el plan del día.", url: "/?tab=sleep", tag: "sueno" });
 
+    // Embarazo: turnos (el día antes a las 20 h y 2 h antes) y vitaminas
+    const hhmm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+    for (const t of hoy.turnos || []) {
+      const m = t.hora ? Math.max(7 * 60, toMin(t.hora) - 120) : 8 * 60;
+      if (toca(hhmm(m), now)) add("turno" + t.titulo + t.hora, { title: "📅 Hoy: " + t.titulo, body: (t.hora ? "A las " + t.hora + ". " : "") + (t.nota || ""), url: "/?tab=emb", tag: "turno" });
+    }
+    const man = (rec.agenda || {})[new Date(Date.parse(now.fecha + "T12:00:00Z") + 86400000).toISOString().slice(0, 10)] || {};
+    if (toca("20:00", now)) for (const t of man.turnos || []) add("turnoM" + t.titulo + t.hora, { title: "📅 Mañana: " + t.titulo, body: (t.hora ? "A las " + t.hora + ". " : "") + (t.nota || ""), url: "/?tab=emb", tag: "turno" });
+    if (hoy.vit && toca(hoy.vit, now)) add("vit", { title: "💊 Vitaminas", body: "¿Ya tomaste lo que te indicó tu obstetra? Marcalo en la app.", url: "/?tab=emb", tag: "vit" });
+
     for (const a of avisos) await sendToUser(wp, rec, a);
     // limpiar registros de envíos de más de 3 días
     const lim = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);

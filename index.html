@@ -6496,5 +6496,274 @@ function syListen(){
   window.addEventListener("online",function(){ syPush(); });
 })();
 </script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// MODO EMBARAZO: semana a semana, turnos, peso, vitaminas, comida segura y señales de alarma
+// Acompaña el seguimiento; no reemplaza a la obstetra.
+// ═══════════════════════════════════════════════════════════
+var EMB_BEBE={4:["🌱","una semilla de amapola",0.1,0],5:["🌱","una semilla de sésamo",0.2,0],6:["🫘","una lenteja",0.6,0],7:["🫐","un arándano",1.3,1],8:["🍇","una frambuesa",1.6,1],9:["🍒","una cereza",2.3,2],10:["🍓","una frutilla",3.1,4],11:["🍋","una lima",4.1,7],12:["🍑","una ciruela",5.4,14],13:["🍋","un limón",7.4,23],14:["🍑","un durazno",8.7,43],15:["🍎","una manzana",10.1,70],16:["🥑","una palta",11.6,100],17:["🍐","una pera",13,140],18:["🫑","un morrón",14.2,190],19:["🍅","un tomate grande",15.3,240],20:["🍌","una banana",25.6,300],21:["🥕","una zanahoria",26.7,360],22:["🌽","un choclo",27.8,430],23:["🥭","un mango",28.9,500],24:["🍈","un melón chico",30,600],25:["🥦","un coliflor",34.6,660],26:["🥬","una lechuga",35.6,760],27:["🥬","un repollo",36.6,875],28:["🍆","una berenjena",37.6,1000],29:["🎃","un zapallo anco",38.6,1150],30:["🥒","un pepino grande",39.9,1300],31:["🥥","un coco",41.1,1500],32:["🎃","una calabaza chica",42.4,1700],33:["🍍","un ananá",43.7,1900],34:["🍈","un melón",45,2100],35:["🍈","un melón grande",46.2,2400],36:["🥬","una lechuga romana",47.4,2600],37:["🥬","un atado de acelga",48.6,2900],38:["🧅","un puerro",49.8,3100],39:["🍉","una sandía chica",50.7,3300],40:["🍉","una sandía",51.2,3500]};
+var EMB_GUIA=[
+  {k:"primera",t:"Primera consulta + análisis de sangre y orina",d:6,h:10},
+  {k:"eco1",t:"Ecografía del 1er trimestre (translucencia nucal)",d:11,h:14},
+  {k:"morfo",t:"Ecografía morfológica",d:20,h:24},
+  {k:"dtpa",t:"Vacuna triple bacteriana acelular (dTpa)",d:20,h:32},
+  {k:"glucosa",t:"Curva de tolerancia a la glucosa",d:24,h:28},
+  {k:"lab3",t:"Análisis del 3er trimestre",d:28,h:32},
+  {k:"vsr",t:"Vacuna contra el VSR (bronquiolitis del bebé)",d:32,h:36},
+  {k:"eco3",t:"Ecografía del 3er trimestre",d:32,h:34},
+  {k:"estrepto",t:"Cultivo de estreptococo B",d:35,h:37},
+  {k:"monitoreo",t:"Monitoreo fetal",d:37,h:40}
+];
+var EMB_EVITAR=["Carnes, pollo y huevos crudos o jugosos (todo bien cocido)","Pescado crudo: sushi, ceviche","Fiambres y embutidos crudos (jamón crudo, salame)","Quesos blandos o sin pasteurizar y leche sin pasteurizar","Alcohol: nada","Café y mate con moderación","Frutas y verduras sin lavar bien"];
+var EMB_ALARMA=["Sangrado o pérdida de líquido","Dolor de cabeza fuerte, visión borrosa o hinchazón de golpe en cara o manos","Dolor fuerte en la panza o contracciones antes de la semana 37","Fiebre o ardor al orinar","El bebé se mueve menos de lo habitual (desde la semana 28)","Vómitos que no paran"];
+
+function embCfg(){ return (D.cfg&&D.cfg.emb)||{}; }
+function embOn(){ var e=embCfg(); return !!(e.on&&e.fpp); }
+function embInfo(fecha){
+  var e=embCfg(); if(!e.fpp) return null;
+  var faltan=Math.round((new Date(e.fpp+"T12:00:00")-new Date((fecha||tod())+"T12:00:00"))/86400000);
+  var gd=Math.max(0,280-faltan), sem=Math.floor(gd/7);
+  return {gd:gd,sem:sem,d:gd%7,tri:sem<14?1:sem<28?2:3,faltan:faltan,fum:addDays(e.fpp,-280)};
+}
+function embBebe(sem){ var k=Math.max(4,Math.min(40,sem)); return EMB_BEBE[k]; }
+function embRango(){
+  var e=embCfg(), h=D.cfg.altura; if(!e.pesoPre||!h) return null;
+  var imc=e.pesoPre/Math.pow(h/100,2), r=imc<18.5?[12.5,18]:imc<25?[11.5,16]:imc<30?[7,11.5]:[5,9];
+  return {imc:imc,lo:r[0],hi:r[1]};
+}
+function embEsperado(sem,R){ if(sem<=13) return [0.5*sem/13,2*sem/13]; var f=Math.min(1,(sem-13)/27); return [0.5+(R.lo-0.5)*f,2+(R.hi-2)*f]; }
+function embTurnos(){ D.embTurnos=Array.isArray(D.embTurnos)?D.embTurnos:(fixFirebaseArrays(D.embTurnos)||[]); if(!Array.isArray(D.embTurnos)) D.embTurnos=[]; return D.embTurnos; }
+function embVits(){ D.embVit=Array.isArray(D.embVit)?D.embVit:(fixFirebaseArrays(D.embVit)||[]); if(!Array.isArray(D.embVit)) D.embVit=[]; return D.embVit; }
+function embVitHoy(){ return embVits().some(function(v){ return v.fecha===tod(); }); }
+
+// ── acciones ──
+function embGuardar(activar){
+  var fpp=gv("emb-fpp"), fum=gv("emb-fum"), pp=parseFloat(String(gv("emb-pre")).replace(",",".")), alt=parseFloat(gv("emb-alt"));
+  if(!fpp && fum) fpp=addDays(fum,280);
+  if(!fpp){ setSt("emb-st","Poné la fecha probable de parto (o la de la última menstruación).","err"); return; }
+  var e=Object.assign({},embCfg());
+  e.fpp=fpp; if(pp) e.pesoPre=pp; e.vit=gv("emb-vit").trim(); e.vitHora=gv("emb-vith");
+  if(activar||e.on===undefined) e.on=true; if(!e.desde) e.desde=tod();
+  D.cfg.emb=e; if(alt) D.cfg.altura=alt; if(!D.cfg.sexo) D.cfg.sexo="Mujer";
+  saveD(); embAgendaSync(); rEmb(); try{ buildDrawer(); }catch(x){}
+  setSt("emb-st","Guardado ✓","ok");
+}
+function embDesactivar(){
+  if(!confirm("¿Apagar el modo embarazo? Los turnos y datos quedan guardados; la cocina vuelve a calcular como antes.")) return;
+  var e=Object.assign({},embCfg()); e.on=false; D.cfg.emb=e; saveD(); embAgendaSync(); rEmb(); try{ buildDrawer(); }catch(x){}
+}
+function embTurnoAdd(){
+  var f=gv("et-f"), t=gv("et-t").trim();
+  if(!f||!t){ setSt("et-st","Poné fecha y qué es.","err"); return; }
+  embTurnos().push({id:uid(),fecha:f,hora:gv("et-h"),titulo:t,nota:gv("et-n").trim(),guia:document.getElementById("et-g").value||"",hecho:false});
+  D.embTurnos.sort(function(a,b){ return (a.fecha+(a.hora||""))<(b.fecha+(b.hora||""))?-1:1; });
+  saveD(); embAgendaSync(); rEmb(); setSt("et-st","Turno agendado ✓ Te aviso el día antes y ese día.","ok");
+}
+function embTurnoHecho(id){ embTurnos().forEach(function(x){ if(x.id===id) x.hecho=!x.hecho; }); saveD(); embAgendaSync(); rEmb(); }
+function embTurnoDel(id){ if(!confirm("¿Borrar este turno?")) return; D.embTurnos=embTurnos().filter(function(x){ return x.id!==id; }); saveD(); embAgendaSync(); rEmb(); }
+function embAgendar(k){
+  var g=EMB_GUIA.filter(function(x){ return x.k===k; })[0], i=embInfo(); if(!g) return;
+  if(document.querySelector(".tab.on")&&document.querySelector(".tab.on").id!=="tab-emb") goTab("emb");
+  setTimeout(function(){
+    var desde=addDays(i.fum,g.d*7); document.getElementById("et-f").value=desde>tod()?desde:tod();
+    document.getElementById("et-t").value=g.t; document.getElementById("et-g").value=k;
+    var fm=document.getElementById("et-form"); fm.scrollIntoView({behavior:"smooth",block:"center"}); document.getElementById("et-h").focus();
+  },150);
+}
+function embTomeVit(){ if(embVitHoy()) return; embVits().push({id:uid(),fecha:tod()}); D.embVit=D.embVit.filter(function(v){ return v.fecha>=addDays(tod(),-60); }); saveD(); try{ rEmb(); }catch(e){} }
+function embPesoAdd(){
+  var v=parseFloat(String(gv("emb-peso")).replace(",","."));
+  if(!v){ setSt("emb-pst","Poné el peso.","err"); return; }
+  D.peso=(D.peso||[]).filter(function(p){ return p.fecha!==tod(); });
+  D.peso.unshift({id:uid(),fecha:tod(),val:v}); D.peso.sort(function(a,b){ return a.fecha<b.fecha?1:-1; });
+  saveD(); rEmb();
+}
+// los turnos y las vitaminas viajan a los avisos del celular
+function embAgendaSync(){
+  try{ if(typeof avSub!=="function"||!window._auth||!window._auth.user()) return;
+    avSub().then(function(sub){ if(sub) return avPost({agenda:avAgenda()}); }).catch(function(e){ console.warn("avisos emb:",e); });
+  }catch(e){}
+}
+
+// ── pantalla ──
+function rEmb(){
+  var el=document.getElementById("emb-body"); if(!el) return;
+  var e=embCfg(), c=D.cfg||{}, html="";
+  var form=function(titulo,btn){
+    return '<div class="card c-pu" id="emb-cfg"><div class="sttl">'+titulo+'</div>'+
+      '<div class="fr"><div class="fld"><label>Fecha probable de parto</label><input type="date" id="emb-fpp" value="'+esc(e.fpp||"")+'"></div>'+
+      '<div class="fld"><label>o fecha de última menstruación</label><input type="date" id="emb-fum"></div>'+
+      '<div class="fld"><label>Peso antes del embarazo (kg)</label><input type="number" step="0.1" inputmode="decimal" id="emb-pre" value="'+esc(e.pesoPre||"")+'"></div>'+
+      '<div class="fld"><label>Altura (cm)</label><input type="number" inputmode="numeric" id="emb-alt" value="'+esc(c.altura||"")+'"></div>'+
+      '<div class="fld"><label>Vitaminas que te indicaron</label><input type="text" id="emb-vit" placeholder="Ej: ácido fólico, hierro" value="'+esc(e.vit||"")+'"></div>'+
+      '<div class="fld"><label>Aviso de vitaminas</label><input type="time" id="emb-vith" value="'+esc(e.vitHora||"")+'"></div></div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-p" onclick="embGuardar(true)">'+btn+'</button>'+(embOn()?'<button class="btn" style="color:#E24B4A;border-color:#F7C1C1" onclick="embDesactivar()">Apagar modo embarazo</button>':'')+'</div>'+
+      '<div id="emb-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></div>';
+  };
+  if(!embOn()){
+    html+='<div class="card c-pu"><div style="font-size:40px;text-align:center">🤰</div><div style="text-align:center;font-weight:700;font-size:16px;margin:4px 0 6px">Modo embarazo</div><div style="font-size:13px;color:#555;text-align:center">Semana a semana, turnos con avisos, peso dentro del rango recomendado y menús seguros para el embarazo. La meta de bajar de peso queda en pausa.</div></div>';
+    html+=form("Configurar","🤰 Activar modo embarazo");
+    html+='<div style="font-size:11px;color:#888;text-align:center;margin-top:6px">La app acompaña el seguimiento; no reemplaza a tu obstetra.</div>';
+    el.innerHTML=html; return;
+  }
+  var i=embInfo(), b=embBebe(i.sem), pct=Math.min(100,i.gd/280*100), hoy=tod();
+  // 1. semana
+  html+='<div class="card c-pu" style="text-align:center"><div style="font-size:54px;line-height:1.1">'+b[0]+'</div>'+
+    '<div style="font-size:24px;font-weight:800;margin-top:4px">Semana '+i.sem+(i.d?' <span style="font-size:16px;font-weight:600">+ '+i.d+' día'+(i.d>1?'s':'')+'</span>':'')+'</div>'+
+    '<div style="margin:4px 0"><span class="badge b-pu">'+i.tri+'º trimestre</span></div>'+
+    '<div style="font-size:13px;color:#555">'+(i.sem>=4?'Tu bebé tiene el tamaño de <strong>'+b[1]+'</strong>'+(b[2]>=1?' · ~'+b[2]+' cm':'')+(b[3]?' · ~'+(b[3]>=1000?(b[3]/1000).toFixed(1)+' kg':b[3]+' g'):''):'Todo está empezando 💜')+'</div>'+
+    '<div style="background:#eee;border-radius:6px;height:10px;overflow:hidden;margin:10px 0 4px"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#B9A7F2,#7F77DD)"></div></div>'+
+    '<div style="font-size:12px;color:#888">'+(i.faltan>0?'Faltan '+i.faltan+' días · fecha probable '+fD(e.fpp):i.faltan===0?'¡Hoy es la fecha probable de parto!':'Pasaron '+(-i.faltan)+' días de la fecha probable')+'</div></div>';
+  // 2. vitaminas
+  if(e.vit){
+    var vs=embVits(), dots="";
+    for(var k=6;k>=0;k--){ var dd=addDays(hoy,-k), ok=vs.some(function(v){ return v.fecha===dd; }); dots+='<span title="'+fD(dd)+'" style="display:inline-block;width:22px;height:22px;border-radius:50%;margin:0 2px;line-height:22px;font-size:11px;text-align:center;background:'+(ok?'#1D9E75':'#eee')+';color:'+(ok?'#fff':'#999')+'">'+dayName(dd).slice(0,1)+'</span>'; }
+    html+='<div class="card c-gr"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><div class="sttl" style="margin:0">💊 Vitaminas</div><div style="font-size:12px;color:#666">'+esc(e.vit)+'</div></div>'+
+      (embVitHoy()?'<span class="badge b-gr">✓ Tomadas hoy</span>':'<button class="btn btn-p" onclick="embTomeVit()">✓ Ya las tomé</button>')+'</div><div style="margin-top:8px">'+dots+'</div></div>';
+  }
+  // 3. turnos
+  var ts=embTurnos(), prox=ts.filter(function(x){ return !x.hecho && x.fecha>=hoy; }), pas=ts.filter(function(x){ return x.hecho || x.fecha<hoy; }).slice().reverse();
+  var trow=function(x){ return '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #f0ede8"><input type="checkbox" '+(x.hecho?'checked':'')+' onchange="embTurnoHecho('+x.id+')" title="Hecho"><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px;'+(x.hecho?'text-decoration:line-through;color:#999':'')+'">'+esc(x.titulo)+'</div><div style="font-size:11px;color:#888">'+dayName(x.fecha)+' '+fD(x.fecha)+(x.hora?' · '+esc(x.hora)+' h':'')+(x.nota?' · '+esc(x.nota):'')+'</div></div><button class="db" onclick="embTurnoDel('+x.id+')">&#x2715;</button></div>'; };
+  html+='<div class="card c-bl"><div class="sttl">📅 Turnos y estudios</div>';
+  html+=prox.length?prox.map(trow).join(""):'<div style="font-size:12px;color:#888;margin-bottom:6px">No hay turnos próximos.</div>';
+  html+='<div id="et-form" style="margin-top:10px;background:#f7f6f2;border-radius:10px;padding:10px"><div class="fr">'+
+    '<div class="fld"><label>Fecha</label><input type="date" id="et-f"></div><div class="fld"><label>Hora</label><input type="time" id="et-h"></div>'+
+    '<div class="fld" style="grid-column:1/-1"><label>Qué es</label><input type="text" id="et-t" placeholder="Ej: control con la obstetra"></div>'+
+    '<div class="fld" style="grid-column:1/-1"><label>Nota (lugar, ayuno, qué llevar)</label><input type="text" id="et-n"></div></div><input type="hidden" id="et-g">'+
+    '<button class="btn btn-p" style="margin-top:8px" onclick="embTurnoAdd()">+ Agendar turno</button><div id="et-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></div>';
+  if(pas.length) html+='<details style="margin-top:10px"><summary style="font-size:12px;color:#666;cursor:pointer">Turnos pasados ('+pas.length+')</summary>'+pas.map(trow).join("")+'</details>';
+  // guía
+  html+='<div style="font-size:12px;font-weight:700;color:#555;margin:14px 0 4px">Guía general de controles</div><div style="font-size:11px;color:#888;margin-bottom:6px">Es orientativa: tu obstetra define cuáles hacer y cuándo.</div>';
+  EMB_GUIA.forEach(function(g){
+    var t=ts.filter(function(x){ return x.guia===g.k; })[0], ahora=i.sem>=g.d&&i.sem<=g.h, paso=i.sem>g.h;
+    var est=t?(t.hecho?'<span class="badge b-gr">✓ Hecho</span>':'<span class="badge b-bl">'+fD(t.fecha)+'</span>'):(ahora?'<button class="btn btn-sm" onclick="embAgendar(\''+g.k+'\')">Agendar</button>':paso?'<button class="btn btn-sm" style="opacity:.6" onclick="embAgendar(\''+g.k+'\')">Agendar</button>':'<span style="font-size:11px;color:#aaa">sem '+g.d+'</span>');
+    html+='<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;'+(ahora&&!t?'background:#FAEEDA;':'')+'"><div style="flex:1;font-size:12px"><strong>'+esc(g.t)+'</strong><div style="color:#888;font-size:11px">Semanas '+g.d+' a '+g.h+(ahora&&!t?' · <span style="color:#854F0B">es el momento</span>':'')+'</div></div>'+est+'</div>';
+  });
+  html+='</div>';
+  // 4. peso
+  var R=embRango(), w=curWeight();
+  html+='<div class="card c-am"><div class="sttl">⚖️ Peso</div>';
+  if(!R) html+='<div style="font-size:12px;color:#666">Cargá tu peso de antes del embarazo y tu altura (abajo, en Ajustes) para ver el rango recomendado.</div>';
+  else {
+    var ex=embEsperado(i.sem,R), sube=w?w-e.pesoPre:null;
+    var est2=sube==null?"":sube<ex[0]-0.5?'<span class="badge b-am">Por debajo del rango</span>':sube>ex[1]+0.5?'<span class="badge b-am">Por encima del rango</span>':'<span class="badge b-gr">Dentro del rango</span>';
+    html+='<div style="font-size:13px">'+(sube!=null?'Subiste <strong>'+sube.toFixed(1)+' kg</strong> '+est2:'')+'</div><div style="font-size:12px;color:#666;margin-top:4px">Para esta semana lo esperable es entre '+ex[0].toFixed(1)+' y '+ex[1].toFixed(1)+' kg. Total recomendado para tu IMC previo ('+R.imc.toFixed(1)+'): '+R.lo+' a '+R.hi+' kg.'+(sube!=null&&(sube<ex[0]-0.5||sube>ex[1]+0.5)?' Comentalo en el próximo control.':'')+'</div>';
+    html+='<div style="height:190px;margin-top:10px"><canvas id="ch-emb"></canvas></div>';
+  }
+  html+='<div style="display:flex;gap:6px;align-items:flex-end;margin-top:10px"><div class="fld" style="flex:1"><label>Peso de hoy (kg)</label><input type="number" step="0.1" inputmode="decimal" id="emb-peso"></div><button class="btn btn-p" onclick="embPesoAdd()">Guardar</button></div><div id="emb-pst" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></div>';
+  // 5. comida
+  var tg=calcTargets(hoy);
+  html+='<div class="card c-gr"><div class="sttl">🍽 Comida</div><div style="font-size:13px">Meta de hoy: <strong>'+tg.kcal+' kcal</strong> · proteína '+tg.prot+' g'+(tg.emb?' <span style="font-size:11px;color:#888">(incluye +'+tg.emb+' kcal del '+i.tri+'º trimestre)</span>':'')+'</div>'+
+    '<div style="font-size:12px;color:#666;margin-top:4px">Los menús con IA ya vienen pensados para el embarazo: con hierro, calcio y ácido fólico, y sin lo que conviene evitar.</div>'+
+    '<div style="font-size:12px;font-weight:700;margin:10px 0 4px">Qué conviene evitar</div><div style="font-size:12px;color:#444">'+EMB_EVITAR.map(function(x){ return '🚫 '+esc(x); }).join('<br>')+'</div>'+
+    '<button class="btn" style="margin-top:10px" onclick="goTab(\'cocina\')">Ir a Cocina</button></div>';
+  // 6. actividad
+  html+='<div class="card c-tl"><div class="sttl">🚶‍♀️ Moverse</div><div style="font-size:12px;color:#444">Caminar, yoga para embarazadas, natación o bici fija, a un ritmo en el que puedas hablar. Nada de metas de ritmo ni de distancia. Evitá deportes de contacto o con riesgo de caídas y no hagas ejercicio boca arriba por mucho tiempo desde el 2º trimestre. Siempre con el ok de tu obstetra.</div></div>';
+  // 7. alarma
+  html+='<div class="card c-rd"><div class="sttl">🚨 Llamá a tu obstetra o andá a la guardia si hay</div><div style="font-size:12px;color:#444">'+EMB_ALARMA.map(function(x){ return '• '+esc(x); }).join('<br>')+'</div></div>';
+  // 8. ajustes
+  html+='<details style="margin-top:6px"><summary style="font-size:13px;color:#666;cursor:pointer;padding:8px 0">⚙️ Ajustes del embarazo</summary>'+form("Ajustes","Guardar")+'</details>';
+  el.innerHTML=html;
+  var ef=document.getElementById("et-f"); if(ef&&!ef.value) ef.value=hoy;
+  if(R) embChart(R,i);
+}
+function embChart(R,i){
+  var ctx=document.getElementById("ch-emb"); if(!ctx||typeof Chart==="undefined") return;
+  if(ch.emb) try{ ch.emb.destroy(); }catch(e){}
+  var lo=[],hi=[],pts=[],e=embCfg();
+  for(var s=0;s<=40;s++){ var x=embEsperado(s,R); lo.push({x:s,y:+(e.pesoPre+x[0]).toFixed(1)}); hi.push({x:s,y:+(e.pesoPre+x[1]).toFixed(1)}); }
+  (D.peso||[]).forEach(function(p){ if(p.fecha>=i.fum && p.val){ var gd=Math.round((new Date(p.fecha+"T12:00:00")-new Date(i.fum+"T12:00:00"))/86400000); pts.push({x:+(gd/7).toFixed(1),y:p.val}); } });
+  pts.sort(function(a,b){ return a.x-b.x; });
+  ch.emb=new Chart(ctx,{type:"line",data:{datasets:[
+    {label:"Mínimo",data:lo,borderColor:"#B5D4F4",pointRadius:0,borderWidth:1,fill:false},
+    {label:"Rango recomendado",data:hi,borderColor:"#B5D4F4",backgroundColor:"rgba(55,138,221,.12)",pointRadius:0,borderWidth:1,fill:"-1"},
+    {label:"Tu peso",data:pts,borderColor:"#7F77DD",backgroundColor:"#7F77DD",pointRadius:4,borderWidth:2,fill:false}
+  ]},options:{responsive:true,maintainAspectRatio:false,parsing:true,plugins:{legend:{display:false}},scales:{x:{type:"linear",min:0,max:40,title:{display:true,text:"semana",font:{size:10}},ticks:{stepSize:4,font:{size:10}}},y:{ticks:{font:{size:10},callback:function(v){ return v+"kg"; }}}}}});
+}
+
+// ── enganches con el resto de la app ──
+(function(){
+  // pestaña y botón (el menú lateral la muestra solo si el modo está activo)
+  var nav=document.querySelector(".nav");
+  if(nav && !navBtn("emb")){ var b=document.createElement("button"); b.className="nv"; b.setAttribute("onclick","ST('emb',this)"); b.innerHTML="&#129328; Embarazo"; nav.appendChild(b); }
+  var tp=document.getElementById("tab-perfil");
+  if(tp && !document.getElementById("tab-emb")){ var t=document.createElement("div"); t.className="tab"; t.id="tab-emb"; t.innerHTML='<div id="emb-body"></div>'; tp.parentNode.insertBefore(t,tp); }
+  var _ST2=ST; ST=function(id,btn){ _ST2.apply(this,arguments); if(id==="emb") rEmb(); };
+  var _bd=buildDrawer; buildDrawer=function(){
+    var g=MENU_GROUPS[0], at=g.ids.indexOf("emb");
+    if(embOn() && at<0) g.ids.splice(1,0,"emb"); else if(!embOn() && at>=0) g.ids.splice(at,1);
+    return _bd.apply(this,arguments);
+  };
+  var _od=openDrawer; openDrawer=function(){ try{ buildDrawer(); }catch(e){} return _od.apply(this,arguments); };
+  if(typeof syRender==="function"){ var _sr=syRender; syRender=function(){ _sr.apply(this,arguments); var on=document.querySelector(".tab.on"); if(on&&on.id==="tab-emb"&&!SY.pendRender) rEmb(); }; }
+
+  // calorías: sin déficit y con lo extra de cada trimestre
+  var _ct=calcTargets; calcTargets=function(date){
+    if(!embOn()) return _ct.apply(this,arguments);
+    var save=D.cfg, r; D.cfg=Object.assign({},save,{pesoMeta:null,fechaMeta:null});
+    try{ r=_ct(date); } finally{ D.cfg=save; }
+    var i=embInfo(date||tod()), extra=i.tri===1?0:i.tri===2?340:450;
+    r.kcal=Math.round((r.kcal+extra)/10)*10; r.prot+=i.tri>1?25:0;
+    r.gras=Math.round(r.kcal*0.3/9); r.carb=Math.max(0,Math.round((r.kcal-r.prot*4-r.gras*9)/4));
+    r.deficit=0; r.rate=0; r.aviso=""; r.emb=extra;
+    return r;
+  };
+  // la IA (menús y coach) sabe que está embarazada
+  var _pt=profileText; profileText=function(){
+    var s=_pt.apply(this,arguments); if(!embOn()) return s;
+    var i=embInfo(), e=embCfg();
+    return s+"\nIMPORTANTE: está EMBARAZADA, semana "+i.sem+" ("+i.tri+"º trimestre). Ignorá la meta de peso y lo de correr carreras: nada de déficit, dietas restrictivas ni metas de ritmo. Comida segura para el embarazo: carnes, pollo, pescado y huevos siempre bien cocidos; nada de pescado crudo o sushi, fiambres o embutidos crudos, quesos blandos o sin pasteurizar, leche sin pasteurizar ni alcohol; café y mate con moderación; frutas y verduras bien lavadas. Priorizá hierro, ácido fólico, calcio, omega 3 (pescados chicos y cocidos) y fibra."+(e.vit?" Toma lo que le indicó su obstetra: "+e.vit+".":"")+" Actividad suave (caminar, yoga, natación). Ante cualquier duda médica, que consulte a su obstetra.";
+  };
+  var MS0=MENU_SYSTEM, MS_EMB=MS0.replace("para bajar de peso sin perder rendimiento al correr","para una mujer embarazada: nutritivos, seguros para el embarazo y sin buscar bajar de peso");
+  var _gm=generarMenu; generarMenu=function(){ MENU_SYSTEM=embOn()?MS_EMB:MS0; return _gm.apply(this,arguments); };
+  var _cc=cambiarComida; cambiarComida=function(){ MENU_SYSTEM=embOn()?MS_EMB:MS0; return _cc.apply(this,arguments); };
+
+  // recomendaciones del Inicio
+  var _rec=recomendaciones; recomendaciones=function(){
+    var r=_rec.apply(this,arguments); if(!embOn()) return r;
+    var c=D.cfg||{}, hoy=tod(), h=new Date().getHours(), i=embInfo(), e=embCfg(), b=embBebe(i.sem);
+    r=r.filter(function(x){ return !/meta de peso|meta de calorías|que no corrés|Toca pesarse|Armá el menú|carrera/.test(x.titulo); });
+    function add(p,icon,titulo,texto,btn){ r.push({p:p,icon:icon,titulo:titulo,texto:texto,btn:btn}); }
+    if(!c.edad||!c.altura) add(99,"📝","Completá tu perfil","Con edad y altura calculo bien tus calorías del embarazo.",{l:"Ir a Perfil",go:"perfil"});
+    add(91,b[0],"Semana "+i.sem+(i.d?" + "+i.d:"")+" · "+i.tri+"º trimestre",(i.sem>=4?"Tu bebé es del tamaño de "+b[1]+". ":"")+(i.faltan>0?"Faltan "+i.faltan+" días.":""),{l:"Ver",go:"emb"});
+    var prox=embTurnos().filter(function(x){ return !x.hecho && x.fecha>=hoy && x.fecha<=addDays(hoy,7); })[0];
+    if(prox){ var cuando=prox.fecha===hoy?"Hoy":prox.fecha===addDays(hoy,1)?"Mañana":dayName(prox.fecha)+" "+fD(prox.fecha); add(prox.fecha<=addDays(hoy,1)?97:84,"📅",prox.titulo,cuando+(prox.hora?" a las "+prox.hora:"")+(prox.nota?" · "+prox.nota:""),{l:"Ver turnos",go:"emb"}); }
+    var g=EMB_GUIA.filter(function(x){ return i.sem>=x.d && i.sem<=x.h && !embTurnos().some(function(t){ return t.guia===x.k; }); })[0];
+    if(g) add(62,"📋","Ya podés sacar turno",g.t+" (semanas "+g.d+" a "+g.h+"). Consultalo con tu obstetra.",{l:"Agendar",fn:"embAgendar('"+g.k+"')"});
+    if(e.vit && !embVitHoy() && h>=8) add(79,"💊","Vitaminas de hoy",e.vit,{l:"✓ Ya las tomé",fn:"embTomeVit();rInicio()"});
+    if(!menuFor(hoy) && h<20) add(64,"🍽","Armá el menú de hoy","Pensado para el embarazo, con lo que tenés en casa.",{l:"Ir a Cocina",go:"cocina"});
+    var ps=lastBy(D.peso); if((!ps||daysAgo(ps.fecha)>=7) && h<13) add(52,"⚖️","Pesate esta semana","Así ves si venís dentro del rango recomendado.",{l:"Cargar",go:"emb"});
+    var mov=["runs","trekking","gym","bici"].some(function(k){ return (D[k]||[]).some(function(x){ return x.fecha>=addDays(hoy,-2); }); });
+    if(!mov) add(42,"🚶‍♀️","Moverse un poco","Una caminata de 20-30 min a ritmo cómodo, si tu obstetra no indicó lo contrario.",null);
+    r.sort(function(a,b){ return b.p-a.p; });
+    return r;
+  };
+  // tarjeta en Perfil
+  var _rp=rPerfil; rPerfil=function(){
+    _rp.apply(this,arguments);
+    var tp=document.getElementById("tab-perfil"); if(!tp) return;
+    var c=D.cfg||{}, card=document.getElementById("emb-perfil");
+    if(c.sexo==="Hombre" && !embOn()){ if(card) card.remove(); return; }
+    if(!card){ card=document.createElement("div"); card.id="emb-perfil"; card.className="card c-pu"; tp.insertBefore(card,tp.firstChild); }
+    var i=embInfo();
+    card.innerHTML=embOn()?'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><strong>🤰 Modo embarazo activo</strong> · semana '+i.sem+'<div style="font-size:11px;color:#888">La meta de bajar de peso queda en pausa.</div></div><button class="btn btn-sm" onclick="goTab(\'emb\')">Abrir</button></div>'
+      :'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><strong>🤰 ¿Estás embarazada?</strong><div style="font-size:11px;color:#888">Semanas, turnos con avisos, peso y comida adaptada.</div></div><button class="btn btn-sm" onclick="goTab(\'emb\')">Activar</button></div>';
+  };
+  // avisos: turnos (el día antes a las 20 h y 2 h antes) y vitaminas
+  if(typeof avAgenda==="function"){
+    var _ag=avAgenda; avAgenda=function(){
+      var ag=_ag.apply(this,arguments); if(!embOn()) return ag;
+      var e=embCfg();
+      for(var k=0;k<8;k++){
+        var d=addDays(tod(),k), ts=embTurnos().filter(function(x){ return x.fecha===d && !x.hecho; }).map(function(x){ return {titulo:x.titulo,hora:x.hora||"",nota:(x.nota||"").slice(0,80)}; });
+        if(ts.length || e.vitHora){ ag[d]=ag[d]||{}; if(ts.length) ag[d].turnos=ts; if(e.vit&&e.vitHora) ag[d].vit=e.vitHora; }
+      }
+      return ag;
+    };
+  }
+  var _enter3=enterApp; enterApp=async function(){ await _enter3.apply(this,arguments); try{ buildDrawer(); }catch(e){} };
+})();
+</script>
 </body>
 </html>
