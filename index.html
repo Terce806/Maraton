@@ -7403,5 +7403,306 @@ function slCharts(P,desde){
   var _as=addSleep; addSleep=function(){ var al=window.alert; window.alert=function(m){ if(!/guardado/i.test(m)) al(m); }; try{ _as.apply(this,arguments); } finally{ window.alert=al; } };
 })();
 </script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// COMPETIR: grupos con código y ranking semanal (lunes a domingo)
+// Se comparten solo los totales de la semana: nada de peso ni comidas.
+// ═══════════════════════════════════════════════════════════
+var CP={sel:"",datos:{},unsubs:{},pubT:null,cat:"pts"};
+function cpRand(n){ var a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789", r=new Uint32Array(n), s=""; crypto.getRandomValues(r); for(var i=0;i<n;i++) s+=a[r[i]%a.length]; return s; }
+function cpGrupos(){ var g=D.cfg&&D.cfg.grupos; return Array.isArray(g)?g:(g&&typeof g==="object"?Object.values(g):[]); }
+function cpNombre(){ return (D.cfg.nombre||CU||"Yo").split(" ")[0]; }
+function cpEmoji(){ var p=D.cfg.pet; return p&&PETS[p.tipo]?PETS[p.tipo].emoji:"🏃"; }
+// puntos de una semana: minutos de actividad (tope 120 por día), días en meta de calorías, sueño, agua
+function cpSemana(ws){
+  var r={pts:0,min:0,km:0,ent:0,meta:0,sueno:0,agua:0};
+  for(var i=0;i<7;i++){
+    var d=addDays(ws,i); if(d>tod()) break;
+    var min=0;
+    ["runs","gym","bici","trekking"].forEach(function(k){ (D[k]||[]).forEach(function(x){ if(x.fecha===d){ min+=parseFloat(x.dur)||0; r.ent++; if(k==="runs") r.km+=parseFloat(x.dist)||0; } }); });
+    r.min+=min; r.pts+=Math.min(120,Math.round(min));
+    var it=dayIntake(d), t=calcTargets(d);
+    if(it.cal>=t.kcal*0.85 && it.cal<=t.kcal*1.05){ r.meta++; r.pts+=20; }
+    var s=(D.sleep||[]).filter(function(x){ return x.fecha===d; })[0], h=s?(typeof slHrs==="function"?slHrs(s):s.hrs):null;
+    if(h>=7){ r.sueno++; r.pts+=15; }
+    var metaA=Math.round((curWeight()||70)*35/250)*250;
+    if(it.agua>=metaA){ r.agua++; r.pts+=10; }
+  }
+  r.km=Math.round(r.km*10)/10; r.min=Math.round(r.min);
+  return r;
+}
+function cpRacha(){
+  var n=0;
+  for(var i=0;i<365;i++){
+    var d=addDays(tod(),-i);
+    var act=["runs","gym","bici","trekking"].some(function(k){ return (D[k]||[]).some(function(x){ return x.fecha===d; }); });
+    if(act) n++; else if(i>0) break;
+  }
+  return n;
+}
+function cpStats(){
+  var ws=getWS(0).ymd(), prev=addDays(ws,-7), a=cpSemana(ws), b=cpSemana(prev);
+  return {nombre:cpNombre(),emoji:cpEmoji(),sem:ws,pts:a.pts,min:a.min,km:a.km,ent:a.ent,meta:a.meta,sueno:a.sueno,agua:a.agua,racha:cpRacha(),prev:{sem:prev,pts:b.pts,min:b.min,km:b.km},act:Date.now()};
+}
+function cpPublicar(){
+  clearTimeout(CP.pubT);
+  CP.pubT=setTimeout(function(){
+    if(!window.CUID) return;
+    var s=cpStats();
+    cpGrupos().forEach(function(g){ window._fbSet("grupos/"+g.id+"/stats/"+window.CUID, s); });
+  },2500);
+}
+// ── crear / unirse / salir ──
+async function cpCrear(){
+  var nom=(gv("cp-nom")||"").trim()||"Mi grupo";
+  try{
+    setSt("cp-st","Creando...","info");
+    var id=cpRand(14), code=cpRand(6);
+    if(!await window._fbSet("grupos/"+id+"/info",{nombre:nom,owner:window.CUID,creado:Date.now()})) throw new Error(window._fbErr||"No se pudo crear");
+    if(!await window._fbSet("codigos/"+code,{tipo:"grupo",id:id,owner:window.CUID,nombre:nom})) throw new Error(window._fbErr||"No se pudo crear el código");
+    await window._fbSet("grupos/"+id+"/info/codigo",code);
+    await cpEntrar(id,code,nom);
+  }catch(e){ setSt("cp-st",esc(pjErr(e)),"err"); }
+}
+async function cpUnirse(){
+  var code=(gv("cp-code")||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(code.length!==6){ setSt("cp-st","El código tiene 6 letras o números.","err"); return; }
+  try{
+    setSt("cp-st","Buscando...","info");
+    var c=await window._fbGetStrict("codigos/"+code);
+    if(!c||c.tipo!=="grupo") throw new Error("Ese código no es de un grupo. Revisalo.");
+    if(cpGrupos().some(function(g){ return g.id===c.id; })) throw new Error("Ya estás en ese grupo.");
+    await cpEntrar(c.id,code,c.nombre||"Grupo");
+  }catch(e){ setSt("cp-st",esc(pjErr(e)),"err"); }
+}
+async function cpEntrar(id,code,nom){
+  if(!await window._fbSet("grupos/"+id+"/miembros/"+window.CUID,{nombre:cpNombre(),codigo:code,unido:Date.now()})) throw new Error(window._fbErr||"No se pudo entrar al grupo");
+  await window._fbSet("grupos/"+id+"/stats/"+window.CUID, cpStats());
+  var gs=cpGrupos().filter(function(g){ return g.id!==id; }); gs.push({id:id,nombre:nom,codigo:code}); D.cfg.grupos=gs; saveD();
+  CP.sel=id; cpEscuchar(); rComp();
+}
+async function cpSalir(id){
+  var g=cpGrupos().filter(function(x){ return x.id===id; })[0]; if(!g||!confirm("¿Salir del grupo "+g.nombre+"?")) return;
+  await window._fbSet("grupos/"+id+"/stats/"+window.CUID,null); await window._fbSet("grupos/"+id+"/miembros/"+window.CUID,null);
+  D.cfg.grupos=cpGrupos().filter(function(x){ return x.id!==id; }); saveD();
+  if(CP.unsubs[id]){ try{ CP.unsubs[id](); }catch(e){} delete CP.unsubs[id]; } delete CP.datos[id]; CP.sel=""; rComp();
+}
+function cpCompartir(id){
+  var g=cpGrupos().filter(function(x){ return x.id===id; })[0]; if(!g) return;
+  var txt="¡Sumate a mi grupo \""+g.nombre+"\" en Marathon Tracker! Entrá a https://marathon-terce.netlify.app → ☰ → Competir → Unirme, y poné el código "+g.codigo;
+  if(navigator.share) navigator.share({text:txt}).catch(function(){}); else navigator.clipboard.writeText(txt).then(function(){ setSt("cp-st","Invitación copiada ✓ Pegala en WhatsApp.","ok"); });
+}
+function cpEscuchar(){
+  cpGrupos().forEach(function(g){
+    if(CP.unsubs[g.id]||!window._fbListen) return;
+    CP.unsubs[g.id]=window._fbListen("grupos/"+g.id,function(v){
+      CP.datos[g.id]=v;
+      var on=document.querySelector(".tab.on");
+      if(on&&on.id==="tab-comp") rComp(); else if(on&&on.id==="tab-inicio") try{ rInicio(); }catch(e){}
+    });
+  });
+}
+// ranking de un grupo: semana actual o anterior
+function cpRanking(id,cuando){
+  var v=CP.datos[id]; if(!v) return null;
+  var ws=getWS(0).ymd(), prev=addDays(ws,-7), st=v.stats||{}, mi=v.miembros||{}, out=[];
+  Object.keys(mi).forEach(function(u){
+    var s=st[u]||{}, x={uid:u,nombre:s.nombre||mi[u].nombre||"?",emoji:s.emoji||"🏃",racha:s.sem>=prev?(s.racha||0):0,act:s.act||0};
+    if(cuando==="prev"){ var p=s.sem===ws?s.prev:(s.sem===prev?s:null); x.pts=p?p.pts||0:0; x.min=p?p.min||0:0; x.km=p?p.km||0:0; }
+    else { var c=s.sem===ws?s:null; x.pts=c?c.pts:0; x.min=c?c.min:0; x.km=c?c.km:0; x.ent=c?c.ent:0; x.meta=c?c.meta:0; x.sueno=c?c.sueno:0; x.agua=c?c.agua:0; }
+    out.push(x);
+  });
+  var k=CP.cat;
+  out.sort(function(a,b){ return (b[k]||0)-(a[k]||0) || b.pts-a.pts; });
+  return out;
+}
+function rComp(){
+  var el=document.getElementById("comp-body"); if(!el) return;
+  var gs=cpGrupos(), html="";
+  if(gs.length && (!CP.sel || !gs.some(function(g){ return g.id===CP.sel; }))) CP.sel=gs[0].id;
+  if(gs.length){
+    html+='<div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:10px">'+gs.map(function(g){ return '<button class="nx-chip'+(g.id===CP.sel?' on':'')+'" onclick="CP.sel=\''+g.id+'\';rComp()">🏆 '+esc(g.nombre)+'</button>'; }).join("")+'<button class="nx-chip'+(CP.sel==="nuevo"?' on':'')+'" onclick="CP.sel=\'nuevo\';rComp()">+ Grupo</button></div>';
+  }
+  if(!gs.length || CP.sel==="nuevo"){
+    html+='<div class="card c-am"><div style="font-size:40px;text-align:center">🏆</div><div style="text-align:center;font-weight:800;font-size:16px;margin:4px 0">Competí con amigos y familia</div><div style="font-size:12px;color:#555;text-align:center;margin-bottom:12px">Ranking semanal por puntos. Solo se comparten los totales de la semana: nada de peso ni comidas.</div>'+
+      '<div style="font-size:12px;font-weight:700;margin-bottom:4px">Unirme con un código</div><div style="display:flex;gap:6px;margin-bottom:14px"><input type="text" id="cp-code" maxlength="7" placeholder="Código" autocapitalize="characters" autocomplete="off" style="flex:1;text-transform:uppercase;letter-spacing:3px;font-weight:700"><button class="btn btn-p" onclick="cpUnirse()">Unirme</button></div>'+
+      '<div style="font-size:12px;font-weight:700;margin-bottom:4px">O crear un grupo nuevo</div><div style="display:flex;gap:6px"><input type="text" id="cp-nom" maxlength="30" placeholder="Nombre: Familia, Running team..." style="flex:1"><button class="btn" onclick="cpCrear()">Crear</button></div>'+
+      '<div id="cp-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></div>';
+    html+=cpReglas(); el.innerHTML=html; return;
+  }
+  var g=gs.filter(function(x){ return x.id===CP.sel; })[0], rk=cpRanking(g.id), rp=cpRanking(g.id,"prev");
+  var hoy=new Date(), dow=(hoy.getDay()+6)%7, quedan=6-dow;
+  html+='<div class="card c-am"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><div class="sttl" style="margin:0">🏆 '+esc(g.nombre)+'</div><span style="font-size:11px;color:#888">'+(quedan?'Quedan '+quedan+' día'+(quedan>1?'s':'')+' de la semana':'¡Último día de la semana!')+'</span></div>';
+  html+='<div style="display:flex;gap:4px;margin:10px 0;overflow-x:auto">'+[["pts","Puntos"],["min","Minutos"],["km","Km corriendo"],["racha","Racha"]].map(function(c){ return '<button class="nx-chip'+(CP.cat===c[0]?' on':'')+'" onclick="CP.cat=\''+c[0]+'\';rComp()">'+c[1]+'</button>'; }).join("")+'</div>';
+  if(!rk){ html+='<div class="empty">Cargando...</div>'; }
+  else {
+    var med=["🥇","🥈","🥉"], top=rk[0]?(rk[0][CP.cat]||0):0;
+    rk.forEach(function(x,i){
+      var v=x[CP.cat]||0, yo=x.uid===window.CUID, pct=top?Math.max(3,v/top*100):0;
+      var vt=CP.cat==="pts"?v+" pts":CP.cat==="min"?v+" min":CP.cat==="km"?v+" km":v+" día"+(v===1?"":"s");
+      html+='<div style="padding:8px 10px;border-radius:10px;margin-bottom:6px;'+(yo?'background:#FFF6E5;border:1px solid #FAC775':'background:#fafaf7')+'"><div style="display:flex;align-items:center;gap:8px"><span style="width:26px;text-align:center;font-size:'+(i<3?'20px':'13px;font-weight:800;color:#888')+'">'+(i<3?med[i]:(i+1)+'º')+'</span><span style="font-size:20px">'+esc(x.emoji)+'</span><span style="flex:1;font-weight:'+(yo?'800':'600')+'">'+esc(x.nombre)+(yo?' (vos)':'')+(x.racha>=3?' <span style="font-size:11px">🔥'+x.racha+'</span>':'')+'</span><strong>'+vt+'</strong></div>'+
+        '<div style="background:#eee;border-radius:3px;height:5px;overflow:hidden;margin:6px 0 0 34px"><div style="height:100%;width:'+pct+'%;background:'+(i===0?'#EF9F27':'#378ADD')+'"></div></div>'+
+        (CP.cat==="pts"&&x.min!=null?'<div style="font-size:10px;color:#999;margin:3px 0 0 34px">'+x.min+' min activo · '+(x.meta||0)+' días en meta · '+(x.sueno||0)+' noches de 7 h · '+(x.agua||0)+' días de agua</div>':'')+'</div>';
+    });
+    if(rp&&rp.length>1){ rp.sort(function(a,b){ return b.pts-a.pts; }); if(rp[0].pts>0) html+='<div style="font-size:12px;color:#666;margin-top:8px">👑 La semana pasada ganó <strong>'+esc(rp[0].nombre)+'</strong> con '+rp[0].pts+' pts.</div>'; }
+    if(rk.length<2) html+='<div style="font-size:12px;background:#E6F1FB;color:#185FA5;border-radius:8px;padding:8px;margin-top:8px">Invitá a alguien para empezar a competir 👇</div>';
+  }
+  html+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;align-items:center"><span style="font-size:12px;color:#666">Código: <strong style="letter-spacing:2px">'+esc(g.codigo||"")+'</strong></span><button class="btn btn-sm btn-p" onclick="cpCompartir(\''+g.id+'\')">📤 Invitar</button><button class="btn btn-sm" style="color:#E24B4A;border-color:#F7C1C1;margin-left:auto" onclick="cpSalir(\''+g.id+'\')">Salir</button></div><div id="cp-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></div>';
+  html+=cpReglas();
+  el.innerHTML=html;
+}
+function cpReglas(){ return '<details class="card" style="padding:12px 14px"><summary style="font-weight:700;cursor:pointer;font-size:13px">¿Cómo se suman puntos?</summary><div style="font-size:12px;color:#555;line-height:1.8;margin-top:6px">🏃 1 punto por minuto de actividad (correr, gimnasio, bici, caminata), hasta 120 por día<br>🍽 20 por día dentro de tu meta de calorías<br>😴 15 por noche de 7 h o más<br>💧 10 por día que llegás a tu meta de agua<br><span style="color:#888">Es justo para todos: cuenta el esfuerzo y los hábitos, no la velocidad. La semana va de lunes a domingo.</span></div></details>'; }
+(function(){
+  var nav=document.querySelector(".nav");
+  if(nav && !navBtn("comp")){ var b=document.createElement("button"); b.className="nv"; b.setAttribute("onclick","ST('comp',this)"); b.innerHTML="&#127942; Competir"; nav.appendChild(b); }
+  var tp=document.getElementById("tab-perfil");
+  if(tp && !document.getElementById("tab-comp")){ var t=document.createElement("div"); t.className="tab"; t.id="tab-comp"; t.innerHTML='<div id="comp-body"></div>'; tp.parentNode.insertBefore(t,tp); }
+  if(MENU_GROUPS[0].ids.indexOf("comp")<0) MENU_GROUPS[0].ids.push("comp");
+  try{ buildDrawer(); }catch(e){}
+  var _ST3=ST; ST=function(id,btn){ _ST3.apply(this,arguments); if(id==="comp"){ cpPublicar(); rComp(); } };
+  if(typeof syRender==="function"){ var _sr=syRender; syRender=function(){ _sr.apply(this,arguments); var on=document.querySelector(".tab.on"); if(on&&on.id==="tab-comp") rComp(); }; }
+  var _sv=saveD; saveD=function(){ var r=_sv.apply(this,arguments); if(cpGrupos().length) cpPublicar(); return r; };
+  var _en=enterApp; enterApp=async function(){ await _en.apply(this,arguments); try{ cpEscuchar(); if(cpGrupos().length) cpPublicar(); }catch(e){} };
+  var _lo=doLogout; doLogout=function(){ Object.keys(CP.unsubs).forEach(function(k){ try{ CP.unsubs[k](); }catch(e){} }); CP.unsubs={}; CP.datos={}; return _lo.apply(this,arguments); };
+  // recomendación en Inicio: cómo vas en tu grupo
+  var _rec=recomendaciones; recomendaciones=function(){
+    var r=_rec.apply(this,arguments), g=cpGrupos()[0]; if(!g) return r;
+    var rk=cpRanking(g.id); if(!rk||rk.length<2) return r;
+    rk.sort(function(a,b){ return b.pts-a.pts; });
+    var i=rk.findIndex(function(x){ return x.uid===window.CUID; }); if(i<0) return r;
+    if(i===0) r.push({p:36,icon:"🥇",titulo:"Vas primero en "+g.nombre,texto:"Le sacás "+(rk[0].pts-rk[1].pts)+" pts a "+rk[1].nombre+". ¡No aflojes!",btn:{l:"Ver ranking",go:"comp"}});
+    else r.push({p:58,icon:"🏆",titulo:"Estás "+(i+1)+"º en "+g.nombre,texto:"Te faltan "+(rk[i-1].pts-rk[i].pts+1)+" pts para pasar a "+rk[i-1].nombre+". Una caminata de 30 min suma 30.",btn:{l:"Ver ranking",go:"comp"}});
+    r.sort(function(a,b){ return b.p-a.p; });
+    return r;
+  };
+})();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// COCINA COMPARTIDA: la despensa, la lista de compras y su historial son de la casa.
+// Los menús, las calorías y el peso siguen siendo de cada uno.
+// ═══════════════════════════════════════════════════════════
+var CASA_F=["despensa","compras","despMov"];
+var CS={unsub:null,unsubM:null,pushing:false,again:false,miembros:null,timer:null};
+function csId(){ var c=D.cfg&&D.cfg.casa; return c&&c.id?c.id:""; }
+function csSub(d){
+  var o={cfg:{}}; CASA_F.forEach(function(k){ o[k]=syArr(d&&d[k]); });
+  o.borrados={}; var b=(d&&d.borrados)||{};
+  Object.keys(b).forEach(function(k){ if(CASA_F.some(function(f){ return k.indexOf(f+"|")===0; })) o.borrados[k]=b[k]; });
+  return o;
+}
+function csAplicar(m){ CASA_F.forEach(function(k){ D[k]=syArr(m[k]); }); D.borrados=Object.assign({},D.borrados||{},m.borrados||{}); }
+function csFirma(o){ return JSON.stringify(CASA_F.map(function(k){ return syArr(o[k]).map(function(x){ return syJ(x); }).sort(); })); }
+async function csPush(){
+  if(!csId()||!syActive()) return;
+  if(CS.pushing){ CS.again=true; return; }
+  CS.pushing=true;
+  try{
+    var path="casas/"+csId()+"/datos", nube=await window._fbGetStrict(path), loc=csSub(D);
+    var m=nube?deepMergeData(loc, csSub(nube)):loc;
+    if(csFirma(m)!==csFirma(loc)){ csAplicar(m); syTake(); try{ localStorage.setItem(dk(CU),JSON.stringify(D)); }catch(e){} syRender(); }
+    await window._fbSet(path, csSub(D));
+  }catch(e){ console.warn("casa:",e); }
+  CS.pushing=false;
+  if(CS.again){ CS.again=false; setTimeout(csPush,50); }
+}
+function csEscuchar(){
+  ["unsub","unsubM"].forEach(function(k){ if(CS[k]){ try{ CS[k](); }catch(e){} CS[k]=null; } });
+  var id=csId(); if(!id||!window._fbListen) return;
+  CS.unsub=window._fbListen("casas/"+id+"/datos",function(v){
+    if(!v||!SY.ready) return;
+    var loc=csSub(D), m=deepMergeData(loc, csSub(v));
+    if(csFirma(m)===csFirma(loc)) return;
+    csAplicar(m); syTake(); try{ localStorage.setItem(dk(CU),JSON.stringify(D)); }catch(e){}
+    syRender();
+  });
+  CS.unsubM=window._fbListen("casas/"+id+"/miembros",function(v){ CS.miembros=v||{}; try{ rCasa(); }catch(e){} });
+}
+async function csCrear(){
+  try{
+    setSt("cs-st","Creando...","info");
+    var id=cpRand(14), code=cpRand(6);
+    if(!await window._fbSet("casas/"+id+"/info",{owner:window.CUID,creado:Date.now()})) throw new Error(window._fbErr||"No se pudo crear");
+    if(!await window._fbSet("codigos/"+code,{tipo:"casa",id:id,owner:window.CUID,nombre:"Casa de "+cpNombre()})) throw new Error(window._fbErr||"No se pudo crear el código");
+    await window._fbSet("casas/"+id+"/info/codigo",code);
+    await csEntrar(id,code);
+  }catch(e){ setSt("cs-st",esc(pjErr(e)),"err"); }
+}
+async function csUnirse(){
+  var code=(gv("cs-code")||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(code.length!==6){ setSt("cs-st","El código tiene 6 letras o números.","err"); return; }
+  try{
+    setSt("cs-st","Buscando...","info");
+    var c=await window._fbGetStrict("codigos/"+code);
+    if(!c||c.tipo!=="casa") throw new Error("Ese código no es de una cocina compartida. Revisalo.");
+    var n=(D.despensa||[]).length+(D.compras||[]).filter(function(x){ return !x.hecho; }).length;
+    if(n && !confirm("Lo que tenés en tu despensa y tu lista ("+n+" cosas) se suma a la de la casa. ¿Seguimos?")) { setSt("cs-st",""); return; }
+    await csEntrar(c.id,code);
+  }catch(e){ setSt("cs-st",esc(pjErr(e)),"err"); }
+}
+async function csEntrar(id,code){
+  if(!await window._fbSet("casas/"+id+"/miembros/"+window.CUID,{nombre:cpNombre(),codigo:code,unido:Date.now()})) throw new Error(window._fbErr||"No se pudo entrar");
+  D.cfg.casa={id:id,codigo:code}; saveD();
+  csEscuchar(); await csPush(); rCocina();
+  setSt("cs-st","✅ Listo: la despensa y la lista de compras ahora son de la casa.","ok");
+}
+async function csSalir(){
+  if(!confirm("¿Dejar de compartir la cocina? Te quedás con una copia de cómo está ahora la despensa y la lista.")) return;
+  var id=csId(); await window._fbSet("casas/"+id+"/miembros/"+window.CUID,null);
+  ["unsub","unsubM"].forEach(function(k){ if(CS[k]){ try{ CS[k](); }catch(e){} CS[k]=null; } });
+  delete D.cfg.casa; CS.miembros=null; saveD(); rCocina();
+}
+function csInvitar(){
+  var c=D.cfg.casa; if(!c) return;
+  var txt="Compartamos la cocina en Marathon Tracker 🏡 Entrá a https://marathon-terce.netlify.app → ☰ → Cocina → Cocina compartida → Unirme, y poné el código "+c.codigo;
+  if(navigator.share) navigator.share({text:txt}).catch(function(){}); else navigator.clipboard.writeText(txt).then(function(){ setSt("cs-st","Invitación copiada ✓","ok"); });
+}
+function rCasa(){
+  var el=document.getElementById("ck-casa"); if(!el) return;
+  var c=D.cfg.casa, html="";
+  if(!c){
+    html='<details><summary style="font-weight:700;cursor:pointer;font-size:14px">🏡 ¿Comparten la cocina con alguien de tu casa?</summary><div style="font-size:12px;color:#555;margin:8px 0">Los dos ven la misma despensa y la misma lista de compras, y lo que cada uno come descuenta de la misma heladera. Los menús y las calorías siguen siendo de cada uno.</div>'+
+      '<div style="display:flex;gap:6px;margin-bottom:8px"><input type="text" id="cs-code" maxlength="7" placeholder="Código" autocapitalize="characters" autocomplete="off" style="flex:1;text-transform:uppercase;letter-spacing:3px;font-weight:700"><button class="btn btn-p" onclick="csUnirse()">Unirme</button></div>'+
+      '<button class="btn btn-sm" onclick="csCrear()">Crear cocina compartida</button><div id="cs-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></details>';
+  } else {
+    var mi=CS.miembros||{}, nombres=Object.keys(mi).map(function(u){ return u===window.CUID?"vos":mi[u].nombre; });
+    html='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:20px">🏡</span><div style="flex:1;min-width:160px"><strong>Cocina compartida</strong><div style="font-size:12px;color:#666">'+(nombres.length>1?'Con '+esc(nombres.filter(function(n){ return n!=="vos"; }).join(", ")):'Esperando que se sume alguien · código <strong style="letter-spacing:2px">'+esc(c.codigo)+'</strong>')+'</div></div>'+
+      '<button class="btn btn-sm btn-p" onclick="csInvitar()">📤 Invitar</button><button class="btn btn-sm" style="color:#E24B4A;border-color:#F7C1C1" onclick="csSalir()">Salir</button></div><div id="cs-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div>';
+  }
+  el.innerHTML=html;
+}
+(function(){
+  var res=document.getElementById("ck-res");
+  if(res && !document.getElementById("ck-casa")){ var d=document.createElement("div"); d.className="card c-tl"; d.id="ck-casa"; d.style.padding="12px 14px"; res.parentNode.insertBefore(d,res); }
+  var _rc=rCocina; rCocina=function(){ _rc.apply(this,arguments); try{ rCasa(); }catch(e){} };
+  // cada uno maneja solo sus propios "faltantes del menú" en la lista compartida
+  var _la=listaAuto; listaAuto=function(){
+    if(!csId()) return _la.apply(this,arguments);
+    var otros=D.compras.filter(function(c){ return c.auto==="menu" && c.de && c.de!==window.CUID; });
+    D.compras=D.compras.filter(function(c){ return !(c.auto==="menu" && c.de && c.de!==window.CUID); });
+    var cambio=_la.apply(this,arguments);
+    D.compras.forEach(function(c){ if(c.auto && !c.de){ c.de=window.CUID; c.quien=cpNombre(); cambio=true; } });
+    // lo que pidió el otro queda en la lista tal cual
+    otros.forEach(function(o){ D.compras.push(o); });
+    return cambio;
+  };
+  var _rcp=rCompras; rCompras=function(){
+    _rcp.apply(this,arguments);
+    if(!csId()) return;
+    // muestra de quién es cada pedido del menú
+    var el=document.getElementById("cmp-list"); if(!el) return;
+    D.compras.forEach(function(c){
+      if(!c.quien || c.de===window.CUID || c.hecho) return;
+      el.querySelectorAll("label").forEach(function(l){ var cb=l.querySelector("input[type=checkbox]"); if(cb && cb.getAttribute("onchange")==="toggleCompra("+c.id+")" && !l.querySelector(".cs-q")){ var s=document.createElement("span"); s.className="badge b-pu cs-q"; s.style.fontSize="9px"; s.textContent=c.quien; l.querySelector("span").appendChild(document.createTextNode(" ")); l.querySelector("span").appendChild(s); } });
+    });
+  };
+  // la casa se sincroniza junto con lo demás
+  var _sp=syPush; syPush=async function(){ var r=await _sp.apply(this,arguments); if(csId()) csPush(); return r; };
+  var _en=enterApp; enterApp=async function(){ await _en.apply(this,arguments); try{ if(csId()){ csEscuchar(); csPush(); } }catch(e){} };
+  var _lo=doLogout; doLogout=function(){ ["unsub","unsubM"].forEach(function(k){ if(CS[k]){ try{ CS[k](); }catch(e){} CS[k]=null; } }); CS.miembros=null; return _lo.apply(this,arguments); };
+})();
+</script>
 </body>
 </html>
