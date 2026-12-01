@@ -6765,5 +6765,163 @@ function embChart(R,i){
   var _enter3=enterApp; enterApp=async function(){ await _enter3.apply(this,arguments); try{ buildDrawer(); }catch(e){} };
 })();
 </script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// PAREJA: ella comparte un resumen del embarazo (semana, turnos, vitaminas) con un código;
+// él lo vincula y lo ve en su Inicio, y le llegan los avisos de los turnos.
+// Solo se comparte el resumen: peso, comidas y lo demás siguen privados.
+// ═══════════════════════════════════════════════════════════
+var PJ={resumen:null,unsub:null,pubTimer:null,lectores:null};
+function pjCode(){ var a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789", r=new Uint32Array(6), s=""; crypto.getRandomValues(r); for(var i=0;i<6;i++) s+=a[r[i]%a.length]; return s; }
+function pjErr(e){ var m=String(e&&e.message||e||""); return /permission|PERMISSION/i.test(m)?"Todavía falta actualizar las reglas de Firebase (te paso los pasos en el chat).":m||"No se pudo conectar."; }
+// ── ella ──
+function pjResumen(){
+  var e=embCfg(), hoy=tod();
+  return {nombre:(D.cfg.nombre||CU||"").split(" ")[0], fpp:e.fpp, on:!!e.on, vit:e.vit||"", vitHoy:embVitHoy()?hoy:"",
+    turnos:embTurnos().filter(function(x){ return !x.hecho && x.fecha>=hoy; }).slice(0,6).map(function(x){ return {fecha:x.fecha,hora:x.hora||"",titulo:x.titulo}; }),
+    act:Date.now()};
+}
+function pjPublicar(){
+  clearTimeout(PJ.pubTimer);
+  PJ.pubTimer=setTimeout(function(){
+    if(!window.CUID || !embCfg().compartir) return;
+    window._fbSet("compartido/"+window.CUID+"/resumen", pjResumen());
+  },1500);
+}
+async function pjGenerar(){
+  var st="pj-st";
+  try{
+    setSt(st,"Generando código...","info");
+    var code=pjCode();
+    var ok=await window._fbSet("invitaciones/"+code,{uid:window.CUID,nombre:(D.cfg.nombre||CU||"").split(" ")[0],creado:Date.now()});
+    if(!ok) throw new Error(window._fbErr||"No se pudo guardar el código");
+    var e=Object.assign({},embCfg()); e.compartir=true; e.codigo=code; e.codigoFecha=tod(); D.cfg.emb=e; saveD();
+    await window._fbSet("compartido/"+window.CUID+"/resumen", pjResumen());
+    rPjElla();
+  }catch(e){ setSt(st,esc(pjErr(e)),"err"); }
+}
+async function pjDejar(){
+  if(!confirm("¿Dejar de compartir? Tu pareja deja de ver tu semana y tus turnos.")) return;
+  await window._fbSet("compartido/"+window.CUID, null);
+  if(embCfg().codigo) await window._fbSet("invitaciones/"+embCfg().codigo, null);
+  var e=Object.assign({},embCfg()); e.compartir=false; delete e.codigo; delete e.codigoFecha; D.cfg.emb=e; saveD(); PJ.lectores=null; rPjElla();
+}
+async function rPjElla(){
+  var el=document.getElementById("pj-ella"); if(!el) return;
+  var e=embCfg(), html='<div class="sttl">💑 Compartir con tu pareja</div>';
+  if(!e.compartir){
+    html+='<div style="font-size:12px;color:#666;margin-bottom:8px">Tu pareja ve en su Inicio tu semana, el tamaño del bebé y tus próximos turnos (y le llega el aviso). Tu peso, tus comidas y lo demás siguen privados.</div><button class="btn btn-p" onclick="pjGenerar()">Generar código</button>';
+  } else {
+    var vence=e.codigoFecha?addDays(e.codigoFecha,7):"", vigente=vence&&vence>tod();
+    if(PJ.lectores===null){ PJ.lectores=0; window._fbGetStrict("compartido/"+window.CUID+"/lectores").then(function(l){ PJ.lectores=l?Object.keys(l).length:0; rPjElla(); }).catch(function(){}); }
+    html+='<div style="font-size:13px;margin-bottom:8px">'+(PJ.lectores?'<span class="badge b-gr">✓ Compartiendo</span> '+(PJ.lectores===1?'Tu pareja ya ve tu resumen.':PJ.lectores+' personas ven tu resumen.'):'<span class="badge b-am">Esperando que tu pareja ponga el código</span>')+'</div>';
+    if(vigente) html+='<div style="text-align:center;background:#f7f6f2;border-radius:10px;padding:12px;margin-bottom:8px"><div style="font-size:11px;color:#888">Código para tu pareja</div><div style="font-size:30px;font-weight:800;letter-spacing:6px;font-variant-numeric:tabular-nums">'+esc(e.codigo)+'</div><div style="font-size:11px;color:#888">Lo pone en su app: ☰ → Perfil → Pareja. Vence el '+fD(vence)+'.</div></div>';
+    html+='<div style="display:flex;gap:6px;flex-wrap:wrap">'+(vigente?'':'<button class="btn" onclick="pjGenerar()">Nuevo código</button>')+'<button class="btn" style="color:#E24B4A;border-color:#F7C1C1" onclick="pjDejar()">Dejar de compartir</button></div>';
+  }
+  html+='<div id="pj-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div>';
+  el.innerHTML=html;
+}
+// ── él ──
+async function pjVincular(){
+  var code=gv("pj-code").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(code.length!==6){ setSt("pj-st2","El código tiene 6 letras o números.","err"); return; }
+  try{
+    setSt("pj-st2","Buscando...","info");
+    var inv=await window._fbGetStrict("invitaciones/"+code);
+    if(!inv||!inv.uid) throw new Error("Ese código no existe. Revisalo o pedile uno nuevo.");
+    if(inv.uid===window.CUID) throw new Error("Ese código es tuyo: lo tiene que poner tu pareja en su app.");
+    if(Date.now()-(inv.creado||0)>7*86400000) throw new Error("Ese código venció. Pedile uno nuevo.");
+    var ok=await window._fbSet("compartido/"+inv.uid+"/lectores/"+window.CUID, code);
+    if(!ok) throw new Error(window._fbErr||"No se pudo vincular");
+    D.cfg.pareja={uid:inv.uid,nombre:inv.nombre||"tu pareja",desde:tod()}; saveD();
+    setSt("pj-st2","✅ Listo: ya ves el embarazo de "+esc(D.cfg.pareja.nombre)+" en tu Inicio.","ok");
+    pjEscuchar(); setTimeout(rPjEl,1500);
+  }catch(e){ setSt("pj-st2",esc(pjErr(e)),"err"); }
+}
+async function pjDesvincular(){
+  var p=D.cfg.pareja; if(!p||!confirm("¿Dejar de ver el embarazo de "+p.nombre+"?")) return;
+  await window._fbSet("compartido/"+p.uid+"/lectores/"+window.CUID, null);
+  delete D.cfg.pareja; saveD(); if(PJ.unsub){ try{ PJ.unsub(); }catch(e){} PJ.unsub=null; } PJ.resumen=null; rPjEl();
+}
+function rPjEl(){
+  var el=document.getElementById("pj-el"); if(!el) return;
+  var p=D.cfg.pareja, html='<div class="sttl">💑 Pareja</div>';
+  if(p){
+    html+='<div style="font-size:13px;margin-bottom:8px">Ves el embarazo de <strong>'+esc(p.nombre)+'</strong> en tu Inicio'+(PJ.resumen?'':' <span style="color:#888">(cargando...)</span>')+'.</div><button class="btn" style="color:#E24B4A;border-color:#F7C1C1" onclick="pjDesvincular()">Desvincular</button>';
+  } else {
+    html+='<div style="font-size:12px;color:#666;margin-bottom:8px">Si tu pareja está embarazada y usa la app, pedile el código (lo genera en su sección Embarazo) y ponelo acá. Vas a ver su semana y sus turnos en tu Inicio.</div>'+
+      '<div style="display:flex;gap:6px"><input type="text" id="pj-code" maxlength="7" placeholder="Código" autocapitalize="characters" autocomplete="off" style="flex:1;text-transform:uppercase;letter-spacing:3px;font-weight:700"><button class="btn btn-p" onclick="pjVincular()">Vincular</button></div>';
+  }
+  html+='<div id="pj-st2" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div>';
+  el.innerHTML=html;
+}
+function pjEscuchar(){
+  if(PJ.unsub){ try{ PJ.unsub(); }catch(e){} PJ.unsub=null; }
+  var p=D.cfg&&D.cfg.pareja; if(!p||!window._fbListen) return;
+  PJ.unsub=window._fbListen("compartido/"+p.uid+"/resumen",function(v){
+    PJ.resumen=v;
+    var on=document.querySelector(".tab.on"); if(on&&on.id==="tab-inicio") try{ rInicio(); }catch(e){}
+    try{ rPjEl(); }catch(e){}
+    try{ embAgendaSync(); }catch(e){}
+  });
+}
+function pjCardHTML(){
+  var r=PJ.resumen, p=D.cfg.pareja; if(!p) return "";
+  if(!r||!r.fpp||r.on===false) return "";
+  var hoy=tod(), faltan=Math.round((new Date(r.fpp+"T12:00:00")-new Date(hoy+"T12:00:00"))/86400000), gd=Math.max(0,280-faltan), sem=Math.floor(gd/7), d=gd%7, b=embBebe(sem);
+  var t=(r.turnos||[]).filter(function(x){ return x.fecha>=hoy; })[0];
+  var cuando=t?(t.fecha===hoy?"Hoy":t.fecha===addDays(hoy,1)?"Mañana":dayName(t.fecha)+" "+fD(t.fecha))+(t.hora?" "+t.hora+" h":""):"";
+  return '<div class="card c-pu" style="margin-bottom:12px"><div style="display:flex;gap:12px;align-items:center"><div style="font-size:40px;line-height:1">'+b[0]+'</div><div style="flex:1;min-width:0">'+
+    '<div style="font-weight:800;font-size:15px">'+esc(r.nombre||p.nombre)+' · semana '+sem+(d?' + '+d:'')+'</div>'+
+    '<div style="font-size:12px;color:#555">'+(sem>=4?'El bebé es del tamaño de '+b[1]+'. ':'')+(faltan>0?'Faltan '+faltan+' días.':'')+'</div>'+
+    (t?'<div style="font-size:12px;margin-top:4px">📅 <strong>'+esc(t.titulo)+'</strong> · '+esc(cuando)+'</div>':'')+
+    (r.vit?'<div style="font-size:11px;color:#888;margin-top:2px">💊 Vitaminas de hoy: '+(r.vitHoy===hoy?'✓ tomadas':'todavía no')+'</div>':'')+
+    '</div></div></div>';
+}
+// ── enganches ──
+(function(){
+  // ella: publica el resumen cuando cambia algo
+  var _sv=saveD; saveD=function(){ var r=_sv.apply(this,arguments); try{ if(embCfg().compartir) pjPublicar(); }catch(e){} return r; };
+  var _re=rEmb; rEmb=function(){
+    _re.apply(this,arguments);
+    if(!embOn()) return;
+    var body=document.getElementById("emb-body"); if(!body||document.getElementById("pj-ella")) return;
+    var card=document.createElement("div"); card.className="card c-pu"; card.id="pj-ella";
+    var alarma=body.querySelector(".card.c-rd"); body.insertBefore(card,alarma||null);
+    rPjElla();
+  };
+  // él: tarjeta en Perfil e Inicio
+  var _rp=rPerfil; rPerfil=function(){
+    _rp.apply(this,arguments);
+    var tp=document.getElementById("tab-perfil"); if(!tp) return;
+    if(embOn()){ var x=document.getElementById("pj-el"); if(x) x.remove(); return; }
+    if(!document.getElementById("pj-el")){ var c=document.createElement("div"); c.className="card c-pu"; c.id="pj-el"; var ref=document.getElementById("emb-perfil"); tp.insertBefore(c, ref?ref.nextSibling:tp.firstChild); }
+    rPjEl();
+  };
+  var _ri=rInicio; rInicio=function(){
+    _ri.apply(this,arguments);
+    var h=pjCardHTML(); if(!h) return;
+    var body=document.getElementById("inicio-body"); if(!body) return;
+    var w=document.createElement("div"); w.innerHTML=h;
+    var sttl=body.querySelector(".sttl"); body.insertBefore(w.firstChild, sttl||null);
+  };
+  // a él también le llegan los avisos de los turnos de ella
+  if(typeof avAgenda==="function"){
+    var _ag=avAgenda; avAgenda=function(){
+      var ag=_ag.apply(this,arguments), r=PJ.resumen, p=D.cfg&&D.cfg.pareja;
+      if(!p||!r||r.on===false) return ag;
+      (r.turnos||[]).forEach(function(t){ if(t.fecha<tod()||t.fecha>addDays(tod(),7)) return; ag[t.fecha]=ag[t.fecha]||{}; ag[t.fecha].turnos=(ag[t.fecha].turnos||[]).concat([{titulo:t.titulo+" ("+(r.nombre||p.nombre)+")",hora:t.hora||"",nota:"Turno de "+(r.nombre||p.nombre)+"."}]); });
+      return ag;
+    };
+  }
+  var _en=enterApp; enterApp=async function(){
+    await _en.apply(this,arguments);
+    try{ pjEscuchar(); }catch(e){}
+    try{ if(embCfg().compartir) pjPublicar(); }catch(e){}
+  };
+  var _lo=doLogout; doLogout=function(){ if(PJ.unsub){ try{ PJ.unsub(); }catch(e){} PJ.unsub=null; } PJ.resumen=null; PJ.lectores=null; return _lo.apply(this,arguments); };
+})();
+</script>
 </body>
 </html>
