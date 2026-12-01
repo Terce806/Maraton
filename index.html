@@ -6782,7 +6782,7 @@ function pjErr(e){ var m=String(e&&e.message||e||""); return /permission|PERMISS
 function pjResumen(){
   var e=embCfg(), hoy=tod();
   return {nombre:(D.cfg.nombre||CU||"").split(" ")[0], fpp:e.fpp, on:!!e.on, vit:e.vit||"", vitHoy:embVitHoy()?hoy:"",
-    turnos:embTurnos().filter(function(x){ return !x.hecho && x.fecha>=hoy; }).slice(0,6).map(function(x){ return {fecha:x.fecha,hora:x.hora||"",titulo:x.titulo}; }),
+    turnos:embTurnos().filter(function(x){ return x.fecha>=addDays(hoy,-90); }).slice(0,40).map(function(x){ return {fecha:x.fecha,hora:x.hora||"",titulo:x.titulo,nota:(x.nota||"").slice(0,80),hecho:!!x.hecho}; }),
     act:Date.now()};
 }
 function pjPublicar(){
@@ -6864,7 +6864,7 @@ function pjEscuchar(){
   var p=D.cfg&&D.cfg.pareja; if(!p||!window._fbListen) return;
   PJ.unsub=window._fbListen("compartido/"+p.uid+"/resumen",function(v){
     PJ.resumen=v;
-    var on=document.querySelector(".tab.on"); if(on&&on.id==="tab-inicio") try{ rInicio(); }catch(e){}
+    var on=document.querySelector(".tab.on"); if(on&&on.id==="tab-inicio") try{ rInicio(); }catch(e){} if(on&&on.id==="tab-cal") try{ rCal(); }catch(e){}
     try{ rPjEl(); }catch(e){}
     try{ embAgendaSync(); }catch(e){}
   });
@@ -6873,7 +6873,7 @@ function pjCardHTML(){
   var r=PJ.resumen, p=D.cfg.pareja; if(!p) return "";
   if(!r||!r.fpp||r.on===false) return "";
   var hoy=tod(), faltan=Math.round((new Date(r.fpp+"T12:00:00")-new Date(hoy+"T12:00:00"))/86400000), gd=Math.max(0,280-faltan), sem=Math.floor(gd/7), d=gd%7, b=embBebe(sem);
-  var t=(r.turnos||[]).filter(function(x){ return x.fecha>=hoy; })[0];
+  var t=(r.turnos||[]).filter(function(x){ return x.fecha>=hoy && !x.hecho; })[0];
   var cuando=t?(t.fecha===hoy?"Hoy":t.fecha===addDays(hoy,1)?"Mañana":dayName(t.fecha)+" "+fD(t.fecha))+(t.hora?" "+t.hora+" h":""):"";
   return '<div class="card c-pu" style="margin-bottom:12px"><div style="display:flex;gap:12px;align-items:center"><div style="font-size:40px;line-height:1">'+b[0]+'</div><div style="flex:1;min-width:0">'+
     '<div style="font-weight:800;font-size:15px">'+esc(r.nombre||p.nombre)+' · semana '+sem+(d?' + '+d:'')+'</div>'+
@@ -6914,7 +6914,7 @@ function pjCardHTML(){
     var _ag=avAgenda; avAgenda=function(){
       var ag=_ag.apply(this,arguments), r=PJ.resumen, p=D.cfg&&D.cfg.pareja;
       if(!p||!r||r.on===false) return ag;
-      (r.turnos||[]).forEach(function(t){ if(t.fecha<tod()||t.fecha>addDays(tod(),7)) return; ag[t.fecha]=ag[t.fecha]||{}; ag[t.fecha].turnos=(ag[t.fecha].turnos||[]).concat([{titulo:t.titulo+" ("+(r.nombre||p.nombre)+")",hora:t.hora||"",nota:"Turno de "+(r.nombre||p.nombre)+"."}]); });
+      (r.turnos||[]).forEach(function(t){ if(t.hecho||t.fecha<tod()||t.fecha>addDays(tod(),7)) return; ag[t.fecha]=ag[t.fecha]||{}; ag[t.fecha].turnos=(ag[t.fecha].turnos||[]).concat([{titulo:t.titulo+" ("+(r.nombre||p.nombre)+")",hora:t.hora||"",nota:"Turno de "+(r.nombre||p.nombre)+"."}]); });
       return ag;
     };
   }
@@ -7952,6 +7952,7 @@ body.app-on{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
   [style*="background: rgb(230, 241, 251)"]{background-color:rgba(55,138,221,.18)!important;color:#8EC3F2!important}
   [style*="background: rgb(225, 245, 238)"]{background-color:rgba(29,158,117,.18)!important;color:#7FD9B5!important}
   [style*="background: rgb(252, 235, 235)"]{background-color:rgba(226,75,74,.18)!important;color:#F4A3A2!important}
+  [style*="rgb(238, 237, 254)"],[style*="background:#EEEDFE" i]{background-color:rgba(127,119,221,.22)!important}[style*="rgb(253, 236, 244)"],[style*="background:#FDECF4" i]{background-color:rgba(224,123,170,.22)!important}
   #ui-toast,#nx-toast{background:#f2f2f2!important;color:#111!important}#ui-toast button{color:#0F7A57}
 }
 </style>
@@ -7968,7 +7969,7 @@ function uiToast(txt, accion, fn, ms){
 }
 function uiTabActual(){ var on=document.querySelector(".tab.on"); return on?on.id.replace("tab-",""):""; }
 function uiBar(){
-  var cur=uiTabActual(), grupos={inicio:"inicio",nutri:"comida",cocina:"comida",runs:"entreno",plan:"entreno",gym:"entreno",bici:"entreno",trekking:"entreno",cal:"entreno"};
+  var cur=uiTabActual(), grupos={inicio:"inicio",nutri:"comida",cocina:"comida",runs:"entreno",plan:"entreno",gym:"entreno",bici:"entreno",trekking:"entreno"};
   document.querySelectorAll("#bbar [data-b]").forEach(function(b){ b.classList.toggle("on", grupos[cur]===b.dataset.b); });
 }
 // ── botón + ──
@@ -8360,6 +8361,56 @@ function medPreguntar(clave){
   // abrir desde el aviso
   if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("message",function(e){ try{ if(e.data&&e.data.type==="goTab"){ var m=new URL(e.data.url,location.href).searchParams.get("med"); if(m) setTimeout(function(){ medPreguntar(m); },400); } }catch(x){} });
   var _en=enterApp; enterApp=async function(){ await _en.apply(this,arguments); if(MED_PEND){ var m=MED_PEND; MED_PEND=null; setTimeout(function(){ medPreguntar(m); },800); } };
+})();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// CALENDARIO + EMBARAZO: los turnos (propios y de la pareja vinculada) y la fecha de parto
+// ═══════════════════════════════════════════════════════════
+function calTurnos(dS){
+  var out=[];
+  try{ embTurnos().forEach(function(t){ if(t.fecha===dS) out.push({titulo:t.titulo,hora:t.hora||"",nota:t.nota||"",hecho:!!t.hecho,id:t.id}); }); }catch(e){}
+  try{ var e=embCfg(); if(embOn() && e.fpp===dS) out.push({titulo:"👶 Fecha probable de parto",especial:true}); }catch(e){}
+  try{
+    var r=PJ&&PJ.resumen, p=D.cfg&&D.cfg.pareja;
+    if(r&&p&&r.on!==false){
+      var nom=r.nombre||p.nombre;
+      (r.turnos||[]).forEach(function(t){ if(t.fecha===dS) out.push({titulo:t.titulo,hora:t.hora||"",nota:t.nota||"",hecho:!!t.hecho,quien:nom}); });
+      if(r.fpp===dS) out.push({titulo:"👶 Fecha probable de parto de "+nom,especial:true});
+    }
+  }catch(e){}
+  out.sort(function(a,b){ return (a.hora||"99")<(b.hora||"99")?-1:1; });
+  return out;
+}
+(function(){
+  var _rcn=rCalNuevo; rCalNuevo=function(){
+    _rcn.apply(this,arguments);
+    var grid=document.getElementById("cal-grid"); if(!grid) return;
+    grid.querySelectorAll("button.cal2").forEach(function(b){
+      var m=/calPick\('([\d-]+)'\)/.exec(b.getAttribute("onclick")||""); if(!m) return;
+      var ts=calTurnos(m[1]); if(!ts.length) return;
+      var esp=ts.some(function(t){ return t.especial; }), ic=esp?"👶":"📅";
+      var ci=b.querySelector(".ci"); if(ci) ci.textContent=ic+ci.textContent; else { var s=document.createElement("span"); s.className="ci"; s.textContent=ic; b.appendChild(s); }
+      if(!b.getAttribute("style")){ b.style.background=esp?"#FDECF4":"#EEEDFE"; b.style.borderColor=esp?"#E07BAA":"#7F77DD"; }
+      var cl=b.querySelector(".cl"); if(cl && !cl.textContent.trim()){ var t=ts[0]; cl.textContent=t.especial?"Parto":(t.hora||"Turno"); }
+    });
+    var leg=grid.nextElementSibling; if(leg && leg.innerHTML.indexOf("📅")<0) leg.insertAdjacentHTML("beforeend",'<span>📅 Turno</span>');
+  };
+  var _cd=calDetail; calDetail=function(){
+    _cd.apply(this,arguments);
+    var el=document.getElementById("cal-detail"); if(!el||!calSel) return;
+    var ts=calTurnos(calSel); if(!ts.length) return;
+    el.querySelectorAll("div").forEach(function(d){ if(d.textContent==="Día libre.") d.remove(); });
+    var h='<div style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;margin:8px 0 4px">Turnos y embarazo</div>';
+    ts.forEach(function(t){
+      h+='<div style="font-size:13px;padding:6px 8px;background:'+(t.especial?'#FDECF4':'#EEEDFE')+';border-radius:8px;margin-bottom:4px'+(t.hecho?';opacity:.6':'')+'">'+(t.especial?'':(t.hecho?'✅ ':'📅 '))+'<strong>'+esc(t.titulo)+'</strong>'+(t.hora?' · '+esc(t.hora)+' h':'')+(t.quien?' <span class="badge b-pu" style="font-size:10px">'+esc(t.quien)+'</span>':'')+(t.nota?'<div style="font-size:11px;color:#666;margin-top:2px">'+esc(t.nota)+'</div>':'')+'</div>';
+    });
+    if(ts.some(function(t){ return t.id; })) h+='<button class="btn btn-sm" style="margin-top:4px" onclick="goTab(\'emb\')">🤰 Ver en Embarazo</button>';
+    var head=el.firstElementChild; if(head) head.insertAdjacentHTML("afterend",h); else el.insertAdjacentHTML("beforeend",h);
+  };
+  // al agendar un turno, que aparezca enseguida en el calendario y en el de la pareja
+  var _ta=embTurnoAdd; embTurnoAdd=function(){ _ta.apply(this,arguments); try{ if(embCfg().compartir) pjPublicar(); }catch(e){} };
 })();
 </script>
 </body>
