@@ -6323,7 +6323,7 @@ function rStrava(){
   if(st.conectado){
     html+='<div style="font-size:13px;margin-bottom:8px"><span class="badge b-gr">Conectado</span>'+(st.atleta?' como <strong>'+esc(st.atleta)+'</strong>':'')+(st.ultima?' · última sincronización '+fD(st.ultima.slice(0,10))+' '+st.ultima.slice(11,16):'')+'</div>';
     html+='<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-p" onclick="stSync(true)">🔄 Sincronizar ahora</button><button class="btn" style="color:#E24B4A;border-color:#F7C1C1" onclick="stDesconectar()">Desconectar</button></div>';
-    html+='<div style="font-size:11px;color:#888;margin-top:8px">Cada vez que abrís la app se traen solas las actividades nuevas: running a Entrenos (con el tipo de tu Plan), bici, caminatas/trekking y gimnasio. Si ya habías cargado ese entreno a mano, se completa con los datos de Strava, sin duplicar.</div>';
+    html+='<div style="font-size:11px;color:#888;margin-top:8px">⌚ Con Garmin: en la app Garmin Connect → Más → Configuración → Aplicaciones conectadas → Strava. Desde ahí cada entreno pasa solo: Garmin → Strava → esta app, y te llega un aviso al celular apenas termina de subirse. Cada vez que abrís la app se traen solas las actividades nuevas: running a Entrenos (con el tipo de tu Plan), bici, caminatas/trekking y gimnasio. Si ya habías cargado ese entreno a mano, se completa con los datos de Strava, sin duplicar.</div>';
   } else {
     html+='<p style="font-size:12px;color:#666;margin-bottom:10px">Conectá tu cuenta y tus entrenos entran solos: distancia, tiempo, ritmo, frecuencia cardíaca, cadencia y desnivel.</p>';
     html+='<button class="btn" style="background:#FC4C02;color:#fff;border-color:#FC4C02;font-weight:700" onclick="stConectar()">Conectar con Strava</button>';
@@ -8153,8 +8153,9 @@ function nxdLista(){
   var el=document.getElementById("nx-p-desp"); if(!el) return;
   ensureCocinaData();
   var t=calcTargets(NX.fecha||tod()), it=dayIntake(NX.fecha||tod()), rest=Math.max(0,Math.round(t.kcal-it.cal));
-  var html='<div style="margin:10px 0">'+(getAIKey()?'<button class="btn btn-p btn-full" id="nxd-btn" onclick="nxdSugerir()">✨ ¿Qué como ahora con lo que tengo?</button><div style="font-size:11px;color:#888;text-align:center;margin-top:4px">Para '+esc(NX.tipo.toLowerCase())+' · te quedan '+rest+' kcal hoy</div>':'<div style="font-size:12px;color:#888">Con la clave de IA te sugiero qué comer con lo que tenés.</div>')+'<div id="nxd-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></div><div id="nxd-sug"></div>';
-  html+='<div class="nx-sec">Tocá lo que vas a comer</div><input type="search" id="nxd-q" placeholder="Buscar en la despensa: pollo, arroz..." autocomplete="off" value="'+esc(NXD.q||"")+'" oninput="NXD.q=this.value;NXD.abierto=null;nxdItems()" style="margin-bottom:6px"><div id="nxd-items"></div>';
+  var html='<div class="nxd-top"><input type="search" id="nxd-q" placeholder="Buscar en la despensa: pollo, arroz..." autocomplete="off" value="'+esc(NXD.q||"")+'" oninput="NXD.q=this.value;NXD.abierto=null;nxdItems()" style="margin:0;font-size:16px"></div>';
+  html+='<div style="margin:10px 0">'+(getAIKey()?'<button class="btn btn-p btn-full" id="nxd-btn" onclick="nxdSugerir()">✨ ¿Qué como ahora con lo que tengo?</button><div style="font-size:11px;color:#888;text-align:center;margin-top:4px">Para '+esc(NX.tipo.toLowerCase())+' · te quedan '+rest+' kcal hoy</div>':'<div style="font-size:12px;color:#888">Con la clave de IA te sugiero qué comer con lo que tenés.</div>')+'<div id="nxd-st" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></div><div id="nxd-sug"></div>';
+  html+='<div class="nx-sec">Tocá lo que vas a comer</div><div id="nxd-items"></div>';
   el.innerHTML=html; nxdPintarSug(); nxdItems();
 }
 function nxdUni(p){ return p.unidad==="docena"?"unidad":p.unidad==="kg"?"g":p.unidad==="l"?"ml":p.unidad; }
@@ -8574,6 +8575,54 @@ function rNxSemana(){
   var d=document.createElement("details"); d.className="card"; d.id="nx-sem"; d.style.padding="12px 14px";
   var hist=tab.querySelector("details"); tab.insertBefore(d,hist||null);
   var _rn=renderNutri; renderNutri=function(){ _rn.apply(this,arguments); try{ rNxSemana(); }catch(e){ console.warn(e); } };
+})();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// SIEMPRE AL DÍA: entrenos de Garmin/Strava al abrir la app y versión nueva sin cerrar la app
+// ═══════════════════════════════════════════════════════════
+var APP_VER="2026-12-08a";
+(function(){
+  var st=document.createElement("style");
+  st.textContent=".nxd-top{position:sticky;top:0;z-index:2;background:#fff;padding:10px 0 6px}@media (prefers-color-scheme:dark){.nxd-top{background:#1c1c1e}}html.dark .nxd-top,body.dark .nxd-top{background:#1c1c1e}";
+  document.head.appendChild(st);
+  var ultimo=0;
+  function traerEntrenos(forzar){
+    var s=D&&D.cfg&&D.cfg.strava; if(!s||!s.conectado||!window._auth||!window._auth.user()) return;
+    if(!forzar && Date.now()-ultimo<3*60000) return; ultimo=Date.now();
+    stSync(false);
+  }
+  window.traerEntrenos=traerEntrenos;
+  // al tocar el aviso de "entreno nuevo"
+  var _en=enterApp; enterApp=async function(){
+    var q=new URLSearchParams(location.search), sync=q.get("sync");
+    await _en.apply(this,arguments);
+    if(sync){ try{ history.replaceState(null,"",location.pathname); }catch(e){} setTimeout(function(){ traerEntrenos(true); },500); }
+  };
+  if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("message",function(e){ if(e.data&&e.data.type==="goTab"&&/sync=1/.test(e.data.url||"")) traerEntrenos(true); });
+  // versión nueva publicada: se actualiza sola al volver a la app
+  var cargada=Date.now();
+  async function hayVersionNueva(){
+    try{
+      var r=await fetch("/?v="+Date.now(),{cache:"no-store"}); if(!r.ok) return false;
+      var m=/var APP_VER="([^"]+)"/.exec(await r.text());
+      return !!(m && m[1]!==APP_VER);
+    }catch(e){ return false; }
+  }
+  function ocupado(){
+    var a=document.activeElement; if(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return true;
+    return !!document.querySelector("#nx-sheet.open,#qa-sheet.open,.tp-sheet.open");
+  }
+  document.addEventListener("visibilitychange",async function(){
+    if(document.visibilityState!=="visible") return;
+    traerEntrenos(false);
+    if(Date.now()-cargada<60000) return;
+    if(await hayVersionNueva()){
+      if(!ocupado()) location.reload();
+      else uiToast("✨ Hay una versión nueva de la app","Actualizar",function(){ location.reload(); },20000);
+    }
+  });
 })();
 </script>
 </body>

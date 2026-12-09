@@ -20,6 +20,7 @@ export default async (req) => {
   if (!r.ok) return volver("error");
   const j = await r.json();
   const a = j.athlete || {};
+  if (a.id) await getStore("strava").set("ath-" + a.id, info.uid);
   await getStore("strava").setJSON(info.uid, { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at,
     atleta: { id: a.id, nombre: [a.firstname, a.lastname].filter(Boolean).join(" ") } });
   return volver("ok");
