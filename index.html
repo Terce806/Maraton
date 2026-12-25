@@ -3259,10 +3259,6 @@ function clearRunForm(){var ids=["r-nm","r-di","r-du","r-ca","r-fc","r-fm","r-z1
 function cancelRunEdit(){clearRunForm();}
 function editRun(id){var r=null;D.runs.forEach(function(x){if(x.id===id)r=x;});if(!r)return;clearRunForm();var sv=function(fid,v){var el=document.getElementById(fid);if(el&&v!=null&&v!=="")el.value=v;};sv("r-fe",r.fecha);sv("r-ti",r.tipo);sv("r-surf",r.surf||"exterior");sv("r-nm",r.nom);sv("r-di",r.dist);if(r.dur){var durEl=document.getElementById("r-du");var durHmsEl=document.getElementById("dur-hms");if(durEl)durEl.value=r.dur;if(durHmsEl)durHmsEl.textContent=formatDurDisplay(r.dur);}else{sv("r-du","");}sv("r-ca",r.cal);sv("r-fc",r.fc);sv("r-fm",r.fcmax);sv("r-z1",r.z1);sv("r-z2",r.z2);sv("r-z3",r.z3);sv("r-z4",r.z4);sv("r-z5",r.z5);sv("r-pa",r.pace);sv("r-pb",r.pbest);sv("r-cd",r.cad);sv("r-cm",r.cadmx);sv("r-v2",r.vo2);sv("r-vmax",r.vmax);sv("r-st",r.str);sv("r-os",r.osc);sv("r-gc",r.gct);sv("r-vr",r.vr);sv("r-bl",r.bal);sv("r-pow",r.pow);sv("r-ae",r.ae);sv("r-an",r.ane);sv("r-tl",r.tl);sv("r-rc",r.rec);sv("r-hrv",r.hrv);sv("r-tr",r.tr);sv("r-tp",r.tmp);sv("r-hum",r.hum);sv("r-ds",r.dsn);sv("r-dn",r.dsng);sv("r-hi",r.hid);sv("r-gel",r.gel);sv("r-rp",r.rpe);sv("r-leg",r.piernas);sv("r-men",r.mental);sv("r-no",r.notas);sv("r-zp",r.zapaId);document.getElementById("r-edit-id").value=id;if(r.photo){runPhoto=r.photo;document.getElementById("r-photo-img").src=r.photo;document.getElementById("r-photo-preview").style.display="block";document.getElementById("r-photo-area").style.display="none";}document.getElementById("run-ttl").textContent="Editando entrenamiento";document.getElementById("run-save-btn").textContent="Guardar cambios";document.getElementById("run-cancel-btn").style.display="inline-flex";document.getElementById("run-form-card").style.borderLeftColor="#EF9F27";window.scrollTo({top:0,behavior:"smooth"});}
 function saveRun(){var dist=parseFloat(gv("r-di"));if(!dist){alert("Ingresa la distancia");return;}var editId=parseInt(gv("r-edit-id"))||null;var run={id:editId||Date.now(),fecha:gv("r-fe")||tod(),tipo:gv("r-ti"),surf:gv("r-surf")||"exterior",nom:gv("r-nm"),dist:dist,dur:parseDurInput(gv("r-du"))||null,cal:parseInt(gv("r-ca"))||null,fc:parseInt(gv("r-fc"))||null,fcmax:parseInt(gv("r-fm"))||null,z1:parseFloat(gv("r-z1"))||null,z2:parseFloat(gv("r-z2"))||null,z3:parseFloat(gv("r-z3"))||null,z4:parseFloat(gv("r-z4"))||null,z5:parseFloat(gv("r-z5"))||null,pace:gv("r-pa")||null,pbest:gv("r-pb")||null,cad:parseInt(gv("r-cd"))||null,cadmx:parseInt(gv("r-cm"))||null,vo2:parseFloat(gv("r-v2"))||null,vmax:parseFloat(gv("r-vmax"))||null,str:parseFloat(gv("r-st"))||null,osc:parseFloat(gv("r-os"))||null,gct:parseInt(gv("r-gc"))||null,vr:parseFloat(gv("r-vr"))||null,bal:gv("r-bl")||null,pow:parseInt(gv("r-pow"))||null,ae:parseFloat(gv("r-ae"))||null,ane:parseFloat(gv("r-an"))||null,tl:parseInt(gv("r-tl"))||null,rec:parseInt(gv("r-rc"))||null,hrv:parseInt(gv("r-hrv"))||null,tr:parseInt(gv("r-tr"))||null,tmp:parseFloat(gv("r-tp"))||null,hum:parseInt(gv("r-hum"))||null,dsn:parseInt(gv("r-ds"))||null,dsng:parseInt(gv("r-dn"))||null,hid:parseInt(gv("r-hi"))||null,gel:parseInt(gv("r-gel"))||null,rpe:parseInt(gv("r-rp"))||null,piernas:parseInt(gv("r-leg"))||null,mental:parseInt(gv("r-men"))||null,energia:parseInt(gv("r-energia"))||null,dolorZona:gv("r-dolor-zona")||null,dolorInt:parseInt(gv("r-dolor-int"))||null,notas:gv("r-no"),zapaId:gv("r-zp")||null,photo:runPhoto||null};if(!run.pace&&run.dist&&run.dur)run.pace=calcPace(run.dist,run.dur);if(editId)D.runs=D.runs.filter(function(r){return r.id!==editId;});D.runs.unshift(run);D.runs.sort(function(a,b){return a.fecha<b.fecha?1:-1;});
-  // Add km to shoe if selected
-  if(zapaId && dist){
-    D.shoes.forEach(function(s){ if(s.id==zapaId) s.kmReg=(s.kmReg||0)+dist; });
-  }
   saveD();clearRunForm();rRuns();alert(editId?"Entrenamiento actualizado!":"Entrenamiento guardado!");}
 function delRun(id){if(!confirm("Eliminar?"))return;D.runs=D.runs.filter(function(r){return r.id!==id;});saveD();rRuns();}
 function populateZapa(){
@@ -4207,7 +4203,7 @@ function cancelTrekEdit(){clearTrekForm();}
 function editTrek(id){var r=null;(D.trekking||[]).forEach(function(x){if(x.id===id)r=x;});if(!r)return;clearTrekForm();var sv=function(fid,v){var el=document.getElementById(fid);if(el&&v!=null&&v!=="")el.value=v;};sv("tk-fe",r.fecha);sv("tk-tipo",r.tipo);sv("tk-nm",r.nom);sv("tk-di",r.dist);sv("tk-du",r.dur);sv("tk-ca",r.cal);sv("tk-fc",r.fc);sv("tk-fm",r.fcmax);sv("tk-ds",r.dsn);sv("tk-dn",r.dsng);sv("tk-alt",r.altMax);sv("tk-altm",r.altMin);sv("tk-ter",r.terreno);sv("tk-dif",r.dificultad);sv("tk-tp",r.tmp);sv("tk-cli",r.clima);sv("tk-mo",r.mochila);sv("tk-hi",r.hid);sv("tk-co",r.compas);sv("tk-rp",r.rpe);sv("tk-zp",r.zapaId);sv("tk-no",r.notas);document.getElementById("trek-edit-id").value=id;document.getElementById("trek-ttl").textContent="Editando trekking";document.getElementById("trek-save-btn").textContent="Guardar cambios";document.getElementById("trek-cancel-btn").style.display="inline-flex";window.scrollTo({top:0,behavior:"smooth"});}
 function saveTrek(){var dist=parseFloat(gv("tk-di"));if(!dist){alert("Ingresa la distancia");return;}var editId=parseInt(gv("trek-edit-id"))||null;var r={id:editId||Date.now(),fecha:gv("tk-fe")||tod(),tipo:gv("tk-tipo"),nom:gv("tk-nm"),dist:dist,dur:(function(){var v=parseDurInput(gv("tk-du"));return v?parseFloat((v/60).toFixed(2)):null;})(),cal:parseInt(gv("tk-ca"))||null,fc:parseInt(gv("tk-fc"))||null,fcmax:parseInt(gv("tk-fm"))||null,dsn:parseInt(gv("tk-ds"))||null,dsng:parseInt(gv("tk-dn"))||null,altMax:parseInt(gv("tk-alt"))||null,altMin:parseInt(gv("tk-altm"))||null,terreno:gv("tk-ter"),dificultad:gv("tk-dif"),tmp:parseFloat(gv("tk-tp"))||null,clima:gv("tk-cli"),mochila:parseFloat(gv("tk-mo"))||null,hid:parseInt(gv("tk-hi"))||null,compas:parseInt(gv("tk-co"))||null,rpe:parseInt(gv("tk-rp"))||null,zapaId:gv("tk-zp")||null,notas:gv("tk-no")};D.trekking=D.trekking||[];if(editId)D.trekking=D.trekking.filter(function(x){return x.id!==editId;});D.trekking.unshift(r);D.trekking.sort(function(a,b){return a.fecha<b.fecha?1:-1;});saveD();clearTrekForm();rTrek();alert(editId?"Trekking actualizado!":"Trekking guardado!");}
 function delTrek(id){if(!confirm("Eliminar?"))return;D.trekking=D.trekking.filter(function(x){return x.id!==id;});saveD();rTrek();}
-function rTrek(){D.trekking=D.trekking||[];var totKm=D.trekking.reduce(function(s,r){return s+r.dist;},0);var totDs=D.trekking.reduce(function(s,r){return s+(r.dsn||0);},0);var totHrs=D.trekking.reduce(function(s,r){return s+(r.dur||0);},0);document.getElementById("tk-stat-total").textContent=D.trekking.length;document.getElementById("tk-stat-km").textContent=totKm.toFixed(0);document.getElementById("tk-stat-ds").textContent=totDs.toFixed(0);document.getElementById("tk-stat-hrs").textContent=totHrs.toFixed(1);rTrekChart();var el=document.getElementById("trek-list");if(!D.trekking.length){el.innerHTML='<div class="empty">Sin registros. Agrega tu primer trekking.</div>';return;}var html="";D.trekking.slice(0,20).forEach(function(r){var difCol={Facil:"b-gr",Moderada:"b-am",Dificil:"b-rd","Muy dificil":"b-rd",Extrema:"b-rd"}[r.dificultad]||"b-gy";html+='<div class="run-item"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div style="flex:1"><div style="font-weight:700;font-size:14px">'+r.dist.toFixed(1)+'km'+(r.dur?" &middot; "+r.dur+"h":"")+(r.dsn?" &middot; +"+r.dsn+"m":"")+'</div><div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap"><span class="badge b-bl">'+r.tipo+'</span>'+(r.dificultad?'<span class="badge '+difCol+'">'+r.dificultad+'</span>':'')+(r.altMax?'<span class="badge b-pu">'+r.altMax+'m alt.</span>':'')+(r.clima?'<span class="badge b-gy">'+r.clima+'</span>':'')+'</div><div style="font-size:11px;color:#888;margin-top:4px">'+fD(r.fecha)+(r.nom?" &middot; "+r.nom:"")+(r.notas?" &middot; "+r.notas:"")+'</div></div><div style="display:flex;gap:2px"><button class="db" onclick="editTrek('+r.id+')" style="font-size:15px">&#9998;</button><button class="db" onclick="delTrek('+r.id+')">&#x2715;</button></div></div></div>';});el.innerHTML=html;}
+function rTrek(){D.trekking=D.trekking||[];var totKm=D.trekking.reduce(function(s,r){return s+r.dist;},0);var totDs=D.trekking.reduce(function(s,r){return s+(r.dsn||0);},0);var totHrs=D.trekking.reduce(function(s,r){return s+trekMin(r)/60;},0);document.getElementById("tk-stat-total").textContent=D.trekking.length;document.getElementById("tk-stat-km").textContent=totKm.toFixed(0);document.getElementById("tk-stat-ds").textContent=totDs.toFixed(0);document.getElementById("tk-stat-hrs").textContent=totHrs.toFixed(1);rTrekChart();var el=document.getElementById("trek-list");if(!D.trekking.length){el.innerHTML='<div class="empty">Sin registros. Agrega tu primer trekking.</div>';return;}var html="";D.trekking.slice(0,20).forEach(function(r){var difCol={Facil:"b-gr",Moderada:"b-am",Dificil:"b-rd","Muy dificil":"b-rd",Extrema:"b-rd"}[r.dificultad]||"b-gy";html+='<div class="run-item"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div style="flex:1"><div style="font-weight:700;font-size:14px">'+r.dist.toFixed(1)+'km'+(trekMin(r)?" &middot; "+formatDurDisplay(Math.round(trekMin(r))):"")+(r.dsn?" &middot; +"+r.dsn+"m":"")+'</div><div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap"><span class="badge b-bl">'+r.tipo+'</span>'+(r.dificultad?'<span class="badge '+difCol+'">'+r.dificultad+'</span>':'')+(r.altMax?'<span class="badge b-pu">'+r.altMax+'m alt.</span>':'')+(r.clima?'<span class="badge b-gy">'+r.clima+'</span>':'')+'</div><div style="font-size:11px;color:#888;margin-top:4px">'+fD(r.fecha)+(r.nom?" &middot; "+r.nom:"")+(r.notas?" &middot; "+r.notas:"")+'</div></div><div style="display:flex;gap:2px"><button class="db" onclick="editTrek('+r.id+')" style="font-size:15px">&#9998;</button><button class="db" onclick="delTrek('+r.id+')">&#x2715;</button></div></div></div>';});el.innerHTML=html;}
 function rTrekChart(){if(ch.trek)ch.trek.destroy();var ctx=document.getElementById("ch-trek");if(!ctx||!D.trekking.length)return;var last=D.trekking.slice().sort(function(a,b){return a.fecha>b.fecha?1:-1;}).slice(-8);ch.trek=new Chart(ctx,{type:"bar",data:{labels:last.map(function(r){return fD(r.fecha).slice(0,5);}),datasets:[{label:"Km",data:last.map(function(r){return r.dist;}),backgroundColor:"#795548",borderRadius:4,yAxisID:"y"},{label:"Desnivel+",data:last.map(function(r){return r.dsn||0;}),type:"line",borderColor:"#FF7043",pointRadius:3,borderWidth:2,fill:false,yAxisID:"y2"}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:true,labels:{boxWidth:8,font:{size:10}}}},scales:{y:{beginAtZero:true,ticks:{callback:function(v){return v+"km";},font:{size:9}}},y2:{position:"right",beginAtZero:true,ticks:{callback:function(v){return v+"m";},font:{size:9}},grid:{drawOnChartArea:false}}}}});}
 
 // ── BICICLETAS (GARAGE) ──
@@ -4328,7 +4324,7 @@ function exerciseKcal(date){
   (D.runs||[]).forEach(function(r){ if(r.fecha===date){ var k=r.cal||Math.round((r.dist||0)*w); kcal+=k; items.push("Running "+(r.dist||0)+"km"); } });
   (D.gym||[]).forEach(function(g){ if(g.fecha===date){ var k=g.cal||Math.round((g.dur||45)*6); kcal+=k; items.push("Gimnasio"); } });
   (D.bici||[]).forEach(function(b){ if(b.fecha===date){ var k=b.cal||Math.round((b.dist||0)*w*0.28); kcal+=k; items.push("Bici "+(b.dist||0)+"km"); } });
-  (D.trekking||[]).forEach(function(t){ if(t.fecha===date){ var k=t.cal||Math.round((t.dist||0)*w*0.8); kcal+=k; items.push("Trekking "+(t.dist||0)+"km"); } });
+  (D.trekking||[]).forEach(function(t){ if(t.fecha===date){ var k=t.cal||Math.round((t.dist||0)*w*0.8); kcal+=k; items.push((esCaminata(t)?"Caminata ":"Trekking ")+(t.dist||0)+"km"); } });
   if(items.length) return {kcal:kcal, fuente:"hecho", desc:items.join(" + ")};
   var pl=(D.plan||[]).filter(function(p){ return p.fecha===date; });
   if(pl.length){
@@ -5149,6 +5145,14 @@ async function runFromPhoto(){
 }
 
 // ── COACH SEMANAL ──
+// caminatas/trekking: a mano se guardan en horas y Strava las mandaba en minutos; esto devuelve siempre minutos
+function trekMin(t){
+  if(t.durMin!=null) return +t.durMin||0;
+  var d=parseFloat(t.dur)||0, km=parseFloat(t.dist)||0; if(!d) return 0;
+  if(t.stravaId && (km>0 ? km/d<1 : d>=10)) return d;
+  return d*60;
+}
+function esCaminata(t){ return /caminata|marcha|walking/i.test(t.tipo||""); }
 function weekKey(){ return getWS(0).ymd(); }
 function weekSummaryText(){
   var from=addDays(tod(),-6), lines=[];
@@ -5915,13 +5919,14 @@ function rCalNuevo(){
   var html="", sum={plan:0,ok:0,parcial:0,no:0,kmP:0,kmR:0};
   for(var i=0;i<prefix;i++) html+='<div class="cal2 off"></div>';
   for(var d=1; d<=dim; d++){
-    var dS=calY+"-"+String(calM+1).padStart(2,"0")+"-"+String(d).padStart(2,"0"), c=calDay(dS), s=CAL_ST[c.st];
+    var dS=calY+"-"+String(calM+1).padStart(2,"0")+"-"+String(d).padStart(2,"0"), c=calDay(dS), s=CAL_ST[c.st]||(c.otros.trek.length||c.otros.bici.length||c.otros.gym.length?{bg:"#F0FBF5",bd:"#BFE6D6",ic:""}:null);
     if(c.plan.length && (dS<todS || (dS===todS && c.runs.length))){ sum.plan++; if(c.st==="ok") sum.ok++; else if(c.st==="parcial"||c.st==="cambio") sum.parcial++; else if(c.st==="no") sum.no++; sum.kmP+=c.kmP; }
     if(dS<=todS) sum.kmR+=c.kmR;
     var lab="";
     if(c.plan.length){ var p=c.plan[0]; lab=(CAL_ABBR[p.tipo]||p.tipo||"").slice(0,7)+(c.kmP?'<b>'+Math.round(c.kmP*10)/10+'k</b>':''); }
     else if(c.runs.length) lab='<b>'+Math.round(c.kmR*10)/10+'k</b>';
-    var ic=(c.ev.length?"🏁":"")+(c.otros.gym.length?"💪":"")+(c.otros.bici.length?"🚲":"")+(c.otros.trek.length?"🥾":"");
+    else if(c.otros.trek.length) lab='<b>'+Math.round(c.otros.trek.reduce(function(a,t){ return a+(t.dist||0); },0)*10)/10+'k</b>';
+    var ic=(c.ev.length?"🏁":"")+(c.otros.gym.length?"💪":"")+(c.otros.bici.length?"🚲":"")+(c.otros.trek.some(esCaminata)?"🚶":"")+(c.otros.trek.some(function(t){ return !esCaminata(t); })?"🥾":"");
     html+='<button class="cal2'+(dS===todS?" today":"")+(calSel===dS?" sel":"")+'" style="'+(s?"background:"+s.bg+";border-color:"+s.bd:"")+'" onclick="calPick(\''+dS+'\')">';
     html+='<span class="cn">'+d+'</span>'+(s&&s.ic?'<span class="cs">'+s.ic+'</span>':'')+'<span class="cl">'+lab+'</span>'+(ic?'<span class="ci">'+ic+'</span>':'')+'</button>';
   }
@@ -5955,7 +5960,7 @@ function calDetail(){
     c.runs.forEach(function(r){ html+='<div style="font-size:13px;padding:6px 8px;background:#E1F5EE;border-radius:8px;margin-bottom:4px">🏃 <strong>'+esc(r.tipo)+'</strong> · '+(r.dist||0)+' km'+(r.pace?' · @'+esc(r.pace)+'/km':'')+(r.fc?' · FC '+r.fc:'')+(r.rpe?' · RPE '+r.rpe:'')+'</div>'; });
     c.otros.gym.forEach(function(g){ html+='<div style="font-size:13px;padding:6px 8px;background:#F1EFFC;border-radius:8px;margin-bottom:4px">💪 '+esc(g.tipo||"Gimnasio")+(g.dur?' · '+g.dur+' min':'')+'</div>'; });
     c.otros.bici.forEach(function(b){ html+='<div style="font-size:13px;padding:6px 8px;background:#E6F1FB;border-radius:8px;margin-bottom:4px">🚲 Bici · '+(b.dist||0)+' km</div>'; });
-    c.otros.trek.forEach(function(t){ html+='<div style="font-size:13px;padding:6px 8px;background:#F3EDE8;border-radius:8px;margin-bottom:4px">🥾 Trekking · '+(t.dist||0)+' km</div>'; });
+    c.otros.trek.forEach(function(t){ var m=trekMin(t), w=esCaminata(t); html+='<div style="font-size:13px;padding:6px 8px;background:#F0FBF5;border-radius:8px;margin-bottom:4px">'+(w?'🚶 <strong>Caminata</strong>':'🥾 <strong>Trekking</strong>')+' · '+(t.dist||0)+' km'+(m?' · '+enDur(m):'')+(m&&t.dist?' · '+enRitmo(m*60/t.dist)+' /km':'')+(t.fc?' · ♥ '+t.fc:'')+'</div>'; });
     if(c.plan.length && c.kmP && c.runs.length) html+='<div style="font-size:12px;color:#555;margin-top:4px">Hiciste <strong>'+Math.round(c.kmR*10)/10+' de '+c.kmP+' km</strong> ('+Math.round(c.kmR/c.kmP*100)+'%).</div>';
   } else if(c.plan.length && calSel<=tod()){
     html+='<div style="font-size:12px;color:#888;margin-top:6px">Todavía no cargaste ningún entreno este día.</div>';
@@ -5978,7 +5983,7 @@ function calCargar(dS){
   if(grid){
     var sm=document.createElement("div"); sm.id="cal-sum"; grid.parentNode.insertBefore(sm, grid.previousElementSibling);
     var leg=grid.nextElementSibling;
-    if(leg) leg.innerHTML='<span>✅ Cumplido</span><span>🟡 A medias</span><span>❌ No hecho</span><span>🔄 Otra actividad</span><span>⏳ Hoy</span><span>➕ Extra</span><span>🏁 Carrera</span><span>💪 Gym</span><span>🚲 Bici</span><span>🥾 Trekking</span>';
+    if(leg) leg.innerHTML='<span>✅ Cumplido</span><span>🟡 A medias</span><span>❌ No hecho</span><span>🔄 Otra actividad</span><span>⏳ Hoy</span><span>➕ Extra</span><span>🏁 Carrera</span><span>💪 Gym</span><span>🚲 Bici</span><span>🚶 Caminata</span><span>🥾 Trekking</span>';
     var det=document.createElement("div"); det.id="cal-detail"; det.style.cssText="margin-top:12px;border-top:1px solid #f0ede8;padding-top:12px";
     (leg||grid).parentNode.insertBefore(det,(leg||grid).nextSibling);
   }
@@ -6276,7 +6281,7 @@ function stMerge(lista){
       if(b2.x){ b2.x.stravaId=a.stravaId; completar(b2.x,c2); } else { D.bici.unshift(Object.assign({id:uid(),fecha:a.fecha,tipo:a.indoor?"Indoor / Rollers":"Ruta",stravaId:a.stravaId,notas:"Importado de Strava"},c2)); n.bici++; }
     } else if(a.clase==="trek"){
       D.trekking=D.trekking||[];
-      var c3={nom:a.nombre,dist:a.km,dur:a.min,cal:a.cal,fc:a.fc,fcmax:a.fcmax,dsn:a.desnivel,tmp:a.temp};
+      var c3={nom:a.nombre,dist:a.km,dur:a.min?Math.round(a.min/60*100)/100:null,durMin:a.min,cal:a.cal,fc:a.fc,fcmax:a.fcmax,dsn:a.desnivel,tmp:a.temp};
       var b3=buscar(D.trekking,a);
       if(b3.x){ b3.x.stravaId=a.stravaId; completar(b3.x,c3); } else { D.trekking.unshift(Object.assign({id:uid(),fecha:a.fecha,tipo:a.caminata?"Caminata urbana":"Senderismo",stravaId:a.stravaId,notas:"Importado de Strava"},c3)); n.trek++; }
     } else if(a.clase==="gym"){
@@ -7420,7 +7425,7 @@ function cpSemana(ws){
   for(var i=0;i<7;i++){
     var d=addDays(ws,i); if(d>tod()) break;
     var min=0;
-    ["runs","gym","bici","trekking"].forEach(function(k){ (D[k]||[]).forEach(function(x){ if(x.fecha===d){ min+=parseFloat(x.dur)||0; r.ent++; if(k==="runs") r.km+=parseFloat(x.dist)||0; } }); });
+    ["runs","gym","bici","trekking"].forEach(function(k){ (D[k]||[]).forEach(function(x){ if(x.fecha===d){ min+=k==="trekking"?trekMin(x):(parseFloat(x.dur)||0); r.ent++; if(k==="runs") r.km+=parseFloat(x.dist)||0; } }); });
     r.min+=min; r.pts+=Math.min(120,Math.round(min));
     var it=dayIntake(d), t=calcTargets(d);
     if(it.cal>=t.kcal*0.85 && it.cal<=t.kcal*1.05){ r.meta++; r.pts+=20; }
@@ -7977,7 +7982,7 @@ function qaAbrir(){ document.getElementById("qa-bg").classList.add("open"); docu
 function qaCerrar(){ document.getElementById("qa-bg").classList.remove("open"); document.getElementById("qa-sheet").classList.remove("open"); }
 function qaMenu(){
   var h=new Date().getHours(), embA=typeof embOn==="function"&&embOn();
-  var it=[["💧","Agua","qaAgua()"],["🍽","Comida","qaCerrar();goTab('nutri');setTimeout(function(){ nxAbrir(); },150)"],["⚖️","Peso","qaPeso()"],["😴","Sueño","qaSueno()"],["🏃","Entreno","qaCerrar();goTab('runs');setTimeout(function(){ var f=document.getElementById('run-form-card'); if(f) f.scrollIntoView({behavior:'smooth'}); },200)"],["💪","Gimnasio","qaCerrar();goTab('gym')"]];
+  var it=[["💧","Agua","qaAgua()"],["🍽","Comida","qaCerrar();goTab('nutri');setTimeout(function(){ nxAbrir(); },150)"],["⚖️","Peso","qaPeso()"],["😴","Sueño","qaSueno()"],["🏃","Correr","qaCerrar();goTab('runs');setTimeout(function(){ enNuevo('run'); },150)"],["🚶","Caminata","qaCerrar();enNuevo('cam')"],["💪","Gimnasio","qaCerrar();goTab('gym')"]];
   if(embA) it.push(["💊","Vitaminas","embTomeVit();qaCerrar();uiToast('💊 Vitaminas anotadas')"]);
   it.push(["📷","Comida con foto","qaCerrar();goTab('nutri');setTimeout(function(){ nxAbrir(null,'manual'); },150)"]);
   if(getAIKey()) it.push(["⌚","Entreno con captura","qaCerrar();goTab('runs');setTimeout(function(){ var b=document.getElementById('r-photo-input')||document.querySelector('#tab-runs input[type=file]'); if(b) b.click(); },250)"]);
@@ -8582,7 +8587,7 @@ function rNxSemana(){
 // ═══════════════════════════════════════════════════════════
 // SIEMPRE AL DÍA: entrenos de Garmin/Strava al abrir la app y versión nueva sin cerrar la app
 // ═══════════════════════════════════════════════════════════
-var APP_VER="2026-12-08a";
+var APP_VER="2026-12-25a";
 (function(){
   var st=document.createElement("style");
   st.textContent=".nxd-top{position:sticky;top:0;z-index:2;background:#fff;padding:10px 0 6px}@media (prefers-color-scheme:dark){.nxd-top{background:#1c1c1e}}html.dark .nxd-top,body.dark .nxd-top{background:#1c1c1e}";
@@ -8623,6 +8628,151 @@ var APP_VER="2026-12-08a";
       else uiToast("✨ Hay una versión nueva de la app","Actualizar",function(){ location.reload(); },20000);
     }
   });
+})();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// ENTRENOS: un solo historial (correr, caminar, trekking, bici, gimnasio) con el detalle de cómo fue
+// ═══════════════════════════════════════════════════════════
+var EN={f:"",ab:null,n:30,carg:{}};
+var EN_T={run:{ic:"🏃",n:"Correr",arr:"runs",del:"delRun"},cam:{ic:"🚶",n:"Caminata",arr:"trekking",del:"delTrek"},trek:{ic:"🥾",n:"Trekking",arr:"trekking",del:"delTrek"},bici:{ic:"🚲",n:"Bici",arr:"bici",del:"delBici"},gym:{ic:"💪",n:"Gimnasio",arr:"gym",del:"delGym"}};
+var EN_SENS=[[1,"😫","Muy duro"],[2,"😕","Costó"],[3,"🙂","Bien"],[4,"😀","Muy bien"],[5,"🤩","Excelente"]];
+function enDur(min){ if(!min) return ""; var m=Math.round(min), h=Math.floor(m/60); return h?h+" h "+(m%60<10?"0":"")+(m%60):m+" min"; }
+function enRitmo(seg){ if(!seg||!isFinite(seg)) return ""; var s=Math.round(seg); return Math.floor(s/60)+":"+(s%60<10?"0":"")+(s%60); }
+function enTodos(){
+  var o=[];
+  function add(k,x){ var km=parseFloat(x.dist)||0, min=k==="cam"||k==="trek"?trekMin(x):(parseFloat(x.dur)||0); o.push({k:k,x:x,fecha:x.fecha||"",km:km,min:min,seg:km>0&&min>0?min*60/km:null}); }
+  (D.runs||[]).forEach(function(x){ add("run",x); });
+  (D.trekking||[]).forEach(function(x){ add(esCaminata(x)?"cam":"trek",x); });
+  (D.bici||[]).forEach(function(x){ add("bici",x); });
+  (D.gym||[]).forEach(function(x){ add("gym",x); });
+  return o.sort(function(a,b){ return a.fecha===b.fecha?0:a.fecha<b.fecha?1:-1; });
+}
+function enBuscar(k,id){ return enTodos().filter(function(e){ return e.x.id===id && EN_T[e.k].arr===EN_T[k].arr; })[0]; }
+function enAbrir(k,id){ var c=k+id; EN.ab=EN.ab===c?null:c; rRuns(); if(EN.ab) enDetalle(k,id); }
+// km por km y calorías: se piden a Strava la primera vez que se abre y quedan guardados
+async function enDetalle(k,id){
+  var e=enBuscar(k,id); if(!e||!e.x.stravaId||e.x.det||k==="gym"||EN.carg[id]) return;
+  if(!(D.cfg.strava&&D.cfg.strava.conectado)) return;
+  EN.carg[id]="cargando"; rRuns();
+  try{
+    var r=await stPost({action:"detail",id:e.x.stravaId}); if(!r.detalle) throw new Error("Strava no devolvió el detalle.");
+    e=enBuscar(k,id); if(!e) return;
+    var x=e.x, a=r.detalle.act||{};
+    x.det={sp:r.detalle.splits||[]}; if(r.detalle.desc) x.det.desc=r.detalle.desc; if(r.detalle.disp) x.det.disp=r.detalle.disp;
+    if(!x.cal&&a.cal) x.cal=a.cal; if(!x.fc&&a.fc) x.fc=a.fc; if(!x.fcmax&&a.fcmax) x.fcmax=a.fcmax; if(!x.dsn&&a.desnivel) x.dsn=a.desnivel;
+    delete EN.carg[id]; saveD();
+  }catch(err){ EN.carg[id]=err.message||"error"; }
+  rRuns();
+}
+function enSens(k,id,v){ var e=enBuscar(k,id); if(!e) return; e.x.sens=e.x.sens===v?null:v; saveD(); rRuns(); }
+function enCambiar(id){ (D.trekking||[]).forEach(function(t){ if(t.id===id) t.tipo=esCaminata(t)?"Senderismo":"Caminata urbana"; }); EN.ab=null; saveD(); rRuns(); uiToast("Cambiado ✓"); }
+function enBorrar(k,id){ EN.ab=null; window[EN_T[k].del](id); rRuns(); }
+function enEditar(k,id){
+  if(k==="run"){ editRun(id); return; }
+  goTab(k==="bici"?"bici":k==="gym"?"gym":"trekking");
+  setTimeout(function(){ if(k==="bici") editBici(id); else if(k==="gym") editGym(id); else editTrek(id); },80);
+}
+function enForm(abrir){ var c=document.getElementById("run-form-card"); if(!c) return; c.style.display=abrir?"block":"none"; if(abrir) c.scrollIntoView({behavior:"smooth",block:"start"}); }
+function enNuevo(k){
+  if(k==="run"){ clearRunForm(); var f=document.getElementById("r-fe"); if(f) f.value=tod(); populateZapa(); enForm(true); return; }
+  goTab(k==="bici"?"bici":k==="gym"?"gym":"trekking");
+  setTimeout(function(){
+    if(k==="cam"||k==="trek"){ clearTrekForm(); document.getElementById("tk-tipo").value=k==="cam"?"Caminata urbana":"Trekking de montana"; var f=document.getElementById("tk-fe"); if(f) f.value=tod(); }
+  },80);
+}
+function enFicha(e){
+  var x=e.x, k=e.k, st=[], html="";
+  function s(l,v){ if(v!=null&&v!=="") st.push('<div style="background:#f7f6f2;border-radius:8px;padding:7px 9px"><div style="font-size:10px;color:#888">'+l+'</div><div style="font-weight:700;font-size:14px">'+esc(v)+'</div></div>'); }
+  s("Tiempo",enDur(e.min)); if(e.km) s("Distancia",e.km.toFixed(2).replace(".",",")+" km");
+  if(e.seg && k!=="bici") s("Ritmo",enRitmo(e.seg)+" /km"); if(e.seg) s("Velocidad",(3600/e.seg).toFixed(1).replace(".",",")+" km/h");
+  s("Pulso promedio",x.fc?x.fc+" ppm":null); s("Pulso máximo",x.fcmax?x.fcmax+" ppm":null);
+  var z=x.fc?getZ(x.fc):null; if(z) s("Zona",z.n.split(" ")[0]);
+  s("Calorías",x.cal?x.cal+" kcal":null); s("Subida",x.dsn?"+"+x.dsn+" m":null); s("Cadencia",x.cad||null); s("Potencia",x.pow?x.pow+" W":null); s("Temperatura",x.tmp!=null&&x.tmp!==""?x.tmp+" °C":null); s("Esfuerzo",x.rpe?x.rpe+"/10":null);
+  html+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:6px">'+st.join("")+'</div>';
+  // contra tus últimas del mismo tipo
+  if(e.seg && k!=="gym"){
+    var pre=enTodos().filter(function(o){ return o.k===k && o.seg && o.fecha<e.fecha; }).slice(0,10);
+    if(pre.length>=3){ var pr=pre.reduce(function(a,o){ return a+o.seg; },0)/pre.length, df=Math.round(pr-e.seg);
+      html+='<div style="font-size:12px;color:#555;margin-top:8px">'+(Math.abs(df)<8?'➖ Parecido a tu promedio':df>0?'⚡ Más rápido que tu promedio':'🐢 Más tranquilo que tu promedio')+' de las últimas '+pre.length+' ('+(k==="bici"?(3600/pr).toFixed(1).replace(".",",")+' km/h':enRitmo(pr)+' /km')+').</div>'; }
+  }
+  var sp=x.det&&x.det.sp;
+  if(sp&&!Array.isArray(sp)) sp=Object.values(sp);
+  if(sp&&sp.length>1){
+    var ok=sp.filter(function(q){ return q.s>0; }), mn=Math.min.apply(null,ok.map(function(q){ return q.s; })), mx=Math.max.apply(null,ok.map(function(q){ return q.s; }));
+    html+='<div style="font-size:12px;font-weight:700;margin:12px 0 4px">Km por km</div>';
+    ok.forEach(function(q){ var w=mx>mn?100-(q.s-mn)/(mx-mn)*55:100;
+      html+='<div style="display:flex;align-items:center;gap:8px;font-size:12px;padding:2px 0"><span style="width:34px;color:#888">'+esc(q.n)+'</span><div style="flex:1;background:#f0ede8;border-radius:4px;height:12px;overflow:hidden"><div style="height:100%;width:'+w+'%;background:'+(q.s===mn?'#1D9E75':'#378ADD')+'"></div></div><strong style="width:62px;text-align:right">'+(k==="bici"?(3600/q.s).toFixed(1)+' km/h':enRitmo(q.s))+'</strong><span style="width:52px;text-align:right;color:#888">'+(q.f?'♥ '+q.f:'')+'</span></div>'; });
+  } else if(EN.carg[x.id]==="cargando") html+='<div style="font-size:12px;color:#888;margin-top:8px">Trayendo el detalle de Strava...</div>';
+  else if(EN.carg[x.id]) html+='<div style="font-size:12px;color:#A32D2D;margin-top:8px">No pude traer el km por km: '+esc(EN.carg[x.id])+'</div>';
+  if(x.det&&x.det.desc) html+='<div style="font-size:12px;color:#555;margin-top:8px">💬 '+esc(x.det.desc)+'</div>';
+  html+='<div style="font-size:12px;font-weight:700;margin:12px 0 4px">¿Cómo te sentiste?</div><div style="display:flex;gap:4px;flex-wrap:wrap">'+EN_SENS.map(function(q){ return '<button class="nx-chip'+(x.sens===q[0]?' on':'')+'" onclick="enSens(\''+k+'\','+x.id+','+q[0]+')">'+q[1]+' '+q[2]+'</button>'; }).join("")+'</div>';
+  var nota=x.notas||x.nota; if(nota&&!/^Importado de Strava/.test(nota)) html+='<div style="font-size:12px;color:#666;margin-top:8px">📝 '+esc(nota)+'</div>';
+  if(x.photo) html+='<img src="'+esc(x.photo)+'" style="max-height:160px;max-width:100%;margin-top:8px;border-radius:8px" alt="Captura">';
+  html+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-sm" onclick="enEditar(\''+k+'\','+x.id+')">✏️ Editar</button>'+(k==="cam"?'<button class="btn btn-sm" onclick="enCambiar('+x.id+')">🥾 Es trekking</button>':k==="trek"?'<button class="btn btn-sm" onclick="enCambiar('+x.id+')">🚶 Es caminata</button>':'')+(x.stravaId?'<a class="btn btn-sm" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.strava.com/activities/'+encodeURIComponent(x.stravaId)+'">Ver en Strava</a>':'')+'<button class="btn btn-sm" style="color:#E24B4A" onclick="enBorrar(\''+k+'\','+x.id+')">Borrar</button></div>';
+  return html;
+}
+rRuns=function(){
+  var el=document.getElementById("runs-list"); if(!el) return;
+  var all=enTodos(), ws=getWS(0).ymd(), sem=all.filter(function(e){ return e.fecha>=ws && e.fecha<=tod(); });
+  // resumen de la semana
+  var rs=document.getElementById("en-sem");
+  if(rs){
+    var min=sem.reduce(function(a,e){ return a+e.min; },0), por=Object.keys(EN_T).map(function(k){ var l=sem.filter(function(e){ return e.k===k; }); if(!l.length) return ""; var km=l.reduce(function(a,e){ return a+e.km; },0); return '<span class="badge b-gy" style="font-size:12px;padding:5px 9px">'+EN_T[k].ic+' '+l.length+(km?' · '+km.toFixed(1).replace(".",",")+' km':'')+'</span>'; }).join(" ");
+    rs.innerHTML='<div style="font-size:12px;color:#888">Esta semana</div><div style="font-size:20px;font-weight:800;margin-bottom:6px">'+(sem.length?sem.length+' entreno'+(sem.length>1?'s':'')+(min?' · '+enDur(min):''):'Sin entrenos todavía')+'</div>'+por;
+  }
+  var ch=document.getElementById("en-filtros");
+  if(ch) ch.innerHTML=[["","Todo"]].concat(Object.keys(EN_T).filter(function(k){ return EN.f===k||all.some(function(e){ return e.k===k; }); }).map(function(k){ return [k,EN_T[k].ic+" "+EN_T[k].n]; })).map(function(q){ return '<button class="nx-chip'+(EN.f===q[0]?' on':'')+'" onclick="EN.f=\''+q[0]+'\';EN.n=30;rRuns()">'+q[1]+'</button>'; }).join("");
+  var fi=document.getElementById("r-fi"); if(fi) fi.style.display=EN.f==="run"?"":"none";
+  var tp=EN.f==="run"?gv("r-fi"):"", its=all.filter(function(e){ return (!EN.f||e.k===EN.f)&&(!tp||e.x.tipo===tp); });
+  if(!its.length){ el.innerHTML='<div class="empty">Sin entrenos acá todavía.</div>'; return; }
+  var html="", mes="", MO=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+  its.slice(0,EN.n).forEach(function(e){
+    var x=e.x, t=EN_T[e.k], ab=EN.ab===e.k+x.id, m=e.fecha.slice(0,7), sn=EN_SENS.filter(function(q){ return q[0]===x.sens; })[0];
+    if(m!==mes){ mes=m; html+='<div class="nx-sec">'+MO[parseInt(m.slice(5))-1]+' '+m.slice(0,4)+'</div>'; }
+    var datos=[e.km?e.km.toFixed(1).replace(".",",")+" km":"",enDur(e.min),e.seg?(e.k==="bici"?(3600/e.seg).toFixed(1).replace(".",",")+" km/h":enRitmo(e.seg)+" /km"):"",x.fc?"♥ "+x.fc:""].filter(Boolean).join(" · ");
+    html+='<div style="border-bottom:1px solid #f0ede8"><button type="button" class="en-it" aria-expanded="'+ab+'" onclick="enAbrir(\''+e.k+'\','+x.id+')"><span class="nx-ic">'+t.ic+'</span><span style="flex:1;min-width:0"><span style="font-weight:700;font-size:14px">'+esc(e.k==="cam"?"Caminata":x.tipo||t.n)+(sn?' '+sn[1]:'')+'</span><span style="display:block;font-size:13px">'+datos+'</span><span style="display:block;font-size:11px;color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+dayName(e.fecha)+' '+fD(e.fecha)+(x.nom?' · '+esc(x.nom):'')+'</span></span><span style="color:#aaa">'+(ab?'▲':'▼')+'</span></button>'+(ab?'<div style="padding:2px 0 14px">'+enFicha(e)+'</div>':'')+'</div>';
+  });
+  if(its.length>EN.n) html+='<button class="btn btn-full" style="margin-top:10px" onclick="EN.n+=30;rRuns()">Ver más ('+(its.length-EN.n)+')</button>';
+  el.innerHTML=html;
+};
+(function(){
+  var fc=document.getElementById("run-form-card"); if(!fc) return;
+  var st=document.createElement("style"); st.textContent="#run-cancel-btn{display:none!important}.en-it{display:flex;align-items:center;gap:10px;width:100%;border:none;background:none;font:inherit;color:inherit;text-align:left;padding:10px 0;cursor:pointer}"; document.head.appendChild(st);
+  // arriba: semana y botones para cargar; el formulario aparece solo al tocar "Correr" o al editar
+  var top=document.createElement("div"); top.className="card c-tl";
+  top.innerHTML='<div id="en-sem"></div><div style="font-size:12px;color:#888;margin:12px 0 6px">Cargar a mano</div><div style="display:flex;gap:6px;flex-wrap:wrap">'+["run","cam","trek","bici","gym"].map(function(k){ return '<button class="btn btn-sm" onclick="enNuevo(\''+k+'\')">'+EN_T[k].ic+' '+EN_T[k].n+'</button>'; }).join("")+'</div>';
+  fc.parentNode.insertBefore(top,fc); fc.style.display="none";
+  var cx=document.createElement("button"); cx.className="btn btn-sm"; cx.textContent="Cerrar"; cx.onclick=function(){ clearRunForm(); enForm(false); }; document.getElementById("run-ttl").parentNode.appendChild(cx);
+  // lo básico a la vista; lo demás, opcional
+  var secs=[].slice.call(fc.querySelectorAll(".fsec")), mas=document.createElement("details"); mas.id="en-mas"; mas.style.margin="8px 0";
+  mas.innerHTML='<summary style="font-size:13px;color:#185FA5;cursor:pointer;padding:6px 0">Más datos (opcional): pulso, ritmo, clima, cómo te sentiste, foto</summary>';
+  if(secs.length>1){ secs[1].parentNode.insertBefore(mas,secs[1]); secs.slice(1).forEach(function(q){ mas.appendChild(q); }); }
+  var tl={"Basico":"Básico","Frecuencia cardiaca":"Frecuencia cardíaca","Duracion":"Duración","Calorias":"Calorías"}, w=document.createTreeWalker(fc,NodeFilter.SHOW_TEXT,null), n;
+  while((n=w.nextNode())) Object.keys(tl).forEach(function(k){ if(n.nodeValue.indexOf(k)>=0) n.nodeValue=n.nodeValue.replace(k,tl[k]); });
+  // historial: filtros por actividad
+  var fi=document.getElementById("r-fi"), hc=fi.closest(".card"), f=document.createElement("div"); f.id="en-filtros"; f.style.cssText="display:flex;gap:4px;overflow-x:auto;padding-bottom:6px"; hc.insertBefore(f,document.getElementById("runs-list"));
+  var nb=navBtn("trekking"); if(nb) nb.innerHTML="🥾 Caminatas y trekking"; try{ buildDrawer(); }catch(e){}
+  var du=document.getElementById("tk-du"); if(du) du.placeholder="1:30:00 o 45 (min)";
+  var ph=document.getElementById("r-photo-input"); if(ph) ph.addEventListener("change",function(){ mas.open=true; enForm(true); });
+  var _er=editRun; editRun=function(){ enForm(true); mas.open=true; return _er.apply(this,arguments); };
+  var _cc=cancelRunEdit; cancelRunEdit=function(){ _cc.apply(this,arguments); enForm(false); };
+  var _cg=calCargar; calCargar=function(){ var r=_cg.apply(this,arguments); enForm(true); return r; };
+  // al editar no se pierde lo que vino de Strava (si no, volvía a entrar duplicado)
+  function conservar(nombre,arr,idCampo,desp){
+    var o=window[nombre]; window[nombre]=function(){
+      var durIng=parseDurInput(gv("tk-du")), eid=parseInt(gv(idCampo))||null, antes=(D[arr]||[]).slice(), viejo=eid?antes.filter(function(q){ return q.id===eid; })[0]:null;
+      var r=o.apply(this,arguments), nuevo=(D[arr]||[]).filter(function(q){ return antes.indexOf(q)<0; })[0];
+      if(nuevo){ if(viejo) ["stravaId","det","sens","zapaAuto","bikeAuto"].forEach(function(k){ if(viejo[k]!=null&&nuevo[k]==null) nuevo[k]=viejo[k]; }); if(desp) desp(nuevo,durIng); saveD(); }
+      return r;
+    };
+  }
+  conservar("saveRun","runs","r-edit-id",function(){ enForm(false); rRuns(); });
+  conservar("saveBici","bici","bici-edit-id");
+  conservar("saveTrek","trekking","trek-edit-id",function(t,m){ t.durMin=m?Math.round(m*10)/10:null; rTrek(); });
+  // la duración se edita en h:mm:ss (antes se mostraba en horas y se guardaba como minutos)
+  var _et=editTrek; editTrek=function(id){ _et.apply(this,arguments); var t=(D.trekking||[]).filter(function(q){ return q.id===id; })[0], m=t?trekMin(t):0, i=document.getElementById("tk-du"); if(i&&m){ var s=Math.round(m*60); i.value=tpFormat(Math.floor(s/3600),Math.floor(s%3600/60),s%60,"dur"); } };
 })();
 </script>
 </body>

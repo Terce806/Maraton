@@ -50,6 +50,19 @@ export default async (req) => {
       }
       return Response.json({ conectado: true, actividades: out });
     }
+    if (body.action === "detail") {
+      // detalle de una actividad: km por km, calorías y comentario
+      const id = String(body.id || ""); if (!/^\d{1,20}$/.test(id)) return Response.json({ error: "Actividad inválida" }, { status: 400 });
+      const t = await tokenVigente(uid);
+      if (!t) return Response.json({ error: "Strava no está conectado." }, { status: 409 });
+      const r = await fetch(`https://www.strava.com/api/v3/activities/${id}`, { headers: { Authorization: "Bearer " + t.access_token } });
+      if (r.status === 429) return Response.json({ error: "Strava pidió esperar unos minutos." }, { status: 429 });
+      if (!r.ok) return Response.json({ error: r.status === 404 ? "la actividad ya no está en Strava." : "Strava respondió " + r.status }, { status: 502 });
+      const a = await r.json();
+      const splits = (a.splits_metric || []).filter((x) => x.distance >= 100 && x.moving_time > 0).slice(0, 120).map((x) => ({
+        n: x.distance >= 950 ? String(x.split) : (x.distance / 1000).toFixed(1), s: Math.round(x.moving_time / (x.distance / 1000)), f: x.average_heartrate ? Math.round(x.average_heartrate) : 0 }));
+      return Response.json({ detalle: { act: mapear(a), splits, desc: (a.description || "").slice(0, 300), disp: a.device_name || "" } });
+    }
     return Response.json({ error: "Acción desconocida" }, { status: 400 });
   } catch (e) {
     return Response.json({ error: e.message }, { status: 500 });
