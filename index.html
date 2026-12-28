@@ -389,7 +389,7 @@ input[type=checkbox]{-webkit-appearance:checkbox!important;appearance:auto!impor
 
 <nav class="nav">
   <button class="nv on" onclick="ST('inicio',this)">&#127968; Inicio</button>
-  <button class="nv" onclick="ST('dash',this)">&#128202; Dashboard</button>
+  <button class="nv" onclick="ST('dash',this)">&#128202; Análisis</button>
   <button class="nv" onclick="ST('cocina',this)">&#127869; Cocina</button>
   <button class="nv" onclick="ST('mascota',this)">&#128062; Mascota</button>
   <button class="nv" onclick="ST('runs',this)">&#127939; Entrenos</button>
@@ -4022,7 +4022,7 @@ function rProgreso(){
   document.getElementById("prog-days-left").textContent=diff>0?diff:"!";
 
   // --- PACE PROGRESS toward 7:00/km ---
-  var goalPaceSec=7*60; // 7:00/km in seconds
+  var goalPaceSec=(function(){ var c=D.cfg||{}, km={"5K":5,"10K":10,"21K":21.0975,"42K":42.195}[c.rd]||42.195, p=String(c.ro||"").split(":").map(Number), t=p.length===3?p[0]*3600+p[1]*60+p[2]:p.length===2?p[0]*60+p[1]:0; return t>0?Math.round(t/km):7*60; })(); // ritmo de tu objetivo (7:00/km si no hay)
   // Get all runs with pace, sorted by date
   var paceRuns=D.runs.filter(function(r){return r.pace&&r.dist>=3;}).slice().sort(function(a,b){return a.fecha>b.fecha?1:-1;});
   var el=document.getElementById("pace-progress-visual");
@@ -8812,7 +8812,7 @@ rRuns=function(){
     hoy:{t:"Hoy", ids:[["inicio","Inicio"],["mascota","Mascota"]]},
     comida:{t:"Comida", ids:[["nutri","Hoy"],["comsem","Semana"],["comres","Resumen"],["peso","Peso"],["cocina","Cocina"]]},
     entreno:{t:"Entreno", ids:[["plan","Semana"],["runs","Registro"],["cal","Calendario"],["carreras","Carreras"]], tambien:["gym","bici","trekking","shoes","bikes"]},
-    progreso:{t:"Progreso", ids:[["progreso","Progreso"],["dash","Dashboard"]]}
+    progreso:{t:"Progreso", ids:[["progreso","Progreso"],["dash","Análisis"]]}
   };
   function orSecDe(id){ var r=null; Object.keys(OR_SEC).forEach(function(k){ OR_SEC[k].ids.forEach(function(x){ if(x[0]===id) r=k; }); (OR_SEC[k].tambien||[]).forEach(function(x){ if(x===id) r=k; }); }); return r; }
   window.orSecDe=orSecDe;
@@ -9235,9 +9235,14 @@ rRuns=function(){
     {k:"lentes",ic:"🕶",n:"Lentes de sol",cond:"100 km corriendo",ok:function(){ return pmRunKm()>=100; }},
     {k:"vincha",ic:"🎽",n:"Vincha verde",cond:"Primer hito del camino",ok:function(){ var c=pmCamino(); return !!(c && c.fases[1] && c.fases[1].ok); }},
     {k:"zapas",ic:"👟",n:"Zapatillas doradas",cond:"Racha de 30 días",ok:function(){ return (window.orRacha?orRacha():0)>=30; }},
-    {k:"corona",ic:"👑",n:"Corona",cond:"Día de la carrera",ok:function(){ var f=(D.cfg||{}).rf; return !!(f && (D.runs||[]).some(function(r){ return r.fecha===f; })); }}
+    {k:"corona",ic:"👑",n:"Corona",cond:"Día de la carrera",ok:function(){ var f=(D.cfg||{}).rf; return !!(f && (D.runs||[]).some(function(r){ return r.fecha===f; })); }},
+    {k:"auris",t:"acc",ic:"🎧",n:"Auriculares",cond:"Primer long run",ok:function(){ return (D.runs||[]).some(function(r){ return r.tipo==="Long run"||(r.dist||0)>=15; }); }},
+    {k:"medalla",t:"acc",ic:"🏅",n:"Medalla",cond:"Cumplir un desafío semanal",ok:function(){ var d=(D.cfg.pet&&D.cfg.pet.desde)||tod(); for(var l=pmLunes(d); l<=tod(); l=addDays(l,7)){ try{ if(pmReto(l).ok) return true; }catch(e){} } return false; }},
+    {k:"botella",t:"acc",ic:"🧴",n:"Botellita",cond:"3 días con tu agua",ok:function(){ return pmAguaDias(addDays(tod(),-29),tod())>=3; }},
+    {k:"reloj",t:"acc",ic:"⌚",n:"Reloj",cond:"Conectar Strava",ok:function(){ return !!(D.cfg.strava&&D.cfg.strava.conectado); }}
   ];
-  var PM_OFF={pancho:{top:0,ojo:0,tor:0,pies:[[82,182],[118,182]]},tita:{top:-2,ojo:-2,tor:-6,pies:[[84,188],[116,188]]},brasa:{top:0,ojo:-2,tor:0,pies:[[82,182],[118,182]]},kilo:{top:2,ojo:-7,tor:-8,pies:[[86,184],[114,184]]},matecito:{top:46,ojo:48,tor:null,pies:[[84,184],[116,184]]}};
+  window.PM_ROPA=PM_ROPA;
+  var PM_OFF={toby:{top:0,ojo:-2,tor:2,pies:[[82,182],[118,182]]},mishi:{top:2,ojo:2,tor:4,pies:[[84,182],[116,182]]},pancho:{top:0,ojo:0,tor:0,pies:[[82,182],[118,182]]},tita:{top:-2,ojo:-2,tor:-6,pies:[[84,188],[116,188]]},brasa:{top:0,ojo:-2,tor:0,pies:[[82,182],[118,182]]},kilo:{top:2,ojo:-7,tor:-8,pies:[[86,184],[114,184]]},matecito:{top:46,ojo:48,tor:null,pies:[[84,184],[116,184]]}};
   function pmRopaSVG(kind,r){
     var o=PM_OFF[kind]||PM_OFF.pancho, s="";
     if(r.indexOf("remera")>=0 && o.tor!==null) s+='<g transform="translate(0 '+o.tor+')"><path d="M66 118 L134 118 L142 140 L130 144 L128 176 L72 176 L70 144 L58 140 Z" fill="#EF9F27" opacity=".95"/><rect x="84" y="134" width="32" height="20" rx="3" fill="#fff"/><text x="100" y="149" text-anchor="middle" font-size="12" font-weight="800" fill="#1a1a1a">'+esc(((D.cfg||{}).rd||"42K").replace(/K$/,""))+'</text></g>';
@@ -9245,11 +9250,15 @@ rRuns=function(){
     if(r.indexOf("vincha")>=0) s+='<g transform="translate(0 '+o.top+')"><rect x="62" y="62" width="76" height="7" rx="3" fill="#1D9E75"/></g>';
     if(r.indexOf("lentes")>=0) s+='<g transform="translate(0 '+o.ojo+')"><rect x="74" y="72" width="22" height="14" rx="5" fill="#1a1a1a"/><rect x="104" y="72" width="22" height="14" rx="5" fill="#1a1a1a"/><rect x="96" y="76" width="8" height="3" fill="#1a1a1a"/></g>';
     if(r.indexOf("gorra")>=0 && r.indexOf("corona")<0) s+='<g transform="translate(0 '+o.top+')"><path d="M60 58 Q100 18 140 58 Z" fill="#378ADD"/><rect x="56" y="54" width="88" height="8" rx="4" fill="#185FA5"/><path d="M128 58 q22 0 30 8 l-28 2 z" fill="#185FA5"/></g>';
+    if(r.indexOf("auris")>=0) s+='<g transform="translate(0 '+o.top+')"><path d="M64 80 Q64 40 100 40 Q136 40 136 80" stroke="#1a1a1a" stroke-width="5" fill="none"/><rect x="56" y="72" width="14" height="22" rx="6" fill="#D85A30"/><rect x="130" y="72" width="14" height="22" rx="6" fill="#D85A30"/></g>';
+    if(r.indexOf("medalla")>=0 && o.tor!==null) s+='<g transform="translate(0 '+o.tor+')"><path d="M90 112 L100 128 L110 112" stroke="#378ADD" stroke-width="4" fill="none"/><circle cx="100" cy="134" r="8" fill="#FAC775" stroke="#BA7517" stroke-width="2"/></g>';
+    if(r.indexOf("botella")>=0) s+='<rect x="146" y="128" width="12" height="26" rx="4" fill="#5DCAA5"/><rect x="148" y="122" width="8" height="7" rx="2" fill="#0F6E56"/>';
+    if(r.indexOf("reloj")>=0) s+='<rect x="52" y="138" width="12" height="10" rx="3" fill="#1a1a1a"/><rect x="54" y="140" width="8" height="6" rx="1" fill="#5DCAA5"/>';
     if(r.indexOf("corona")>=0) s+='<g transform="translate(0 '+o.top+')"><path d="M74 54 l4 -18 l9 10 l13 -16 l13 16 l9 -10 l4 18 z" fill="#FAC775" stroke="#BA7517" stroke-width="1.5"/></g>';
     return s;
   }
   var _dp=drawPet; drawPet=function(kind,o){
-    var s=_dp.apply(this,arguments);
+    var s=(typeof drawPetExtra==="function" && window.PET_EXTRA && PET_EXTRA[kind]) ? drawPetExtra(kind,o) : _dp.apply(this,arguments);
     var r=(o&&o.ropa)||(o&&o.nombre&&D.cfg&&D.cfg.pet&&D.cfg.pet.ropa)||null;
     if(!r||!r.length) return s;
     r=r.filter(function(k){ var it=PM_ROPA.filter(function(x){ return x.k===k; })[0]; return it && (o.ropa || it.ok()); });
@@ -9305,7 +9314,7 @@ rRuns=function(){
     _rM6.apply(this,arguments);
     var el=document.getElementById("pet-main"); if(!el||!petState()) return;
     var old=document.getElementById("pm-extra"); if(old) old.remove();
-    var box=document.createElement("div"); box.id="pm-extra"; box.innerHTML=pmCaminoHTML()+pmRetoHTML()+pmRopaHTML();
+    var box=document.createElement("div"); box.id="pm-extra"; box.innerHTML='<div class="card" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-p" style="flex:1" onclick="goTab(\'armario\')">👕 Abrir armario</button><button class="btn" style="flex:1" onclick="changePet()">🔄 Cambiar mascota</button></div>'+pmCaminoHTML()+pmRetoHTML();
     var med=document.getElementById("or-med"); (med||el).parentNode.insertBefore(box,(med||el).nextSibling);
     try{ pmCaminoDibujar(); }catch(e){ console.warn("camino",e); }
   };
@@ -9313,8 +9322,11 @@ rRuns=function(){
     _rI6.apply(this,arguments);
     var box=document.getElementById("or-inicio"); if(!box||!petState()) return;
     var old=document.getElementById("pm-reto-ini"); if(old) old.remove();
-    var d=document.createElement("div"); d.id="pm-reto-ini"; d.innerHTML=pmRetoHTML(true);
-    var first=box.querySelector(".or-card"); if(first&&first.nextSibling) box.insertBefore(d,first.nextSibling); else box.appendChild(d);
+    var r=pmReto(pmLunes(tod())), first=box.querySelector(".or-card"); if(!first) return;
+    var d=document.createElement("div"); d.id="pm-reto-ini"; d.style.cssText="font-size:13px;color:#666;margin-top:6px;cursor:pointer";
+    d.innerHTML='🎯 Desafío: <strong style="color:inherit">'+esc(r.t)+'</strong> · '+(r.ok?'¡cumplido! 🎉':r.m.map(function(x){ return Math.min(x[1],x[2])+'/'+x[2]; }).join(' · '));
+    d.onclick=function(){ goTab("mascota"); };
+    first.appendChild(d);
   };
 
   // ── 4. La mascota come con vos ──
@@ -9350,6 +9362,165 @@ rRuns=function(){
   var st=document.createElement("style");
   st.textContent=".or-med button.no{opacity:.45}"+"#pm-come{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:1200;background:#fff;color:#1a1a1a;border:1px solid #e5e5e0;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px 14px 8px 8px;display:flex;gap:10px;align-items:center;max-width:min(92vw,380px);cursor:pointer}"+
     "#pm-come svg{width:100%;height:100%}@media (prefers-color-scheme:dark){#pm-come{background:#1c1c1e;color:#e8e8e8;border-color:#2c2c2e}}";
+  document.head.appendChild(st);
+})();
+</script>
+<script>
+"use strict";
+// ═══ MASCOTA A LA VISTA: nuevas mascotas, mini mascota arriba, escena en Inicio, armario y paneles más cortos ═══
+// Nuevas mascotas: Toby (perro) y Mishi (gata). Misma idea que las otras: cuerpo según peso, músculo y pancita.
+PETS.toby={nombre:"Toby",especie:"Perro",emoji:"🐶",fuerte:"Constancia",desc:"Fiel y alegre. Cada día seguido que entrenás le da experiencia extra."};
+PETS.mishi={nombre:"Mishi",especie:"Gata",emoji:"🐱",fuerte:"Descanso",desc:"Tranquila y elegante. Dormir 7 horas o más le da el doble de experiencia."};
+function drawPetExtra(kind,o){
+  o=o||{}; var st=o.stage||1, slim=o.slim||0, musc=o.musc||0, belly=!!o.belly, mood=o.mood||"normal";
+  var bw=1.18-0.3*slim+(belly?0.14:0), rx=42*bw, armR=7+9*musc, g="";
+  var bellyMark=belly?'<ellipse cx="100" cy="152" rx="'+(rx*0.55)+'" ry="18" fill="rgba(255,255,255,.25)"/>':"";
+  if(kind==="toby"){
+    var c="#D9A066", c2="#B07A3E";
+    g+='<path d="M'+(100+rx-6)+' 150 q26 -6 28 -26" stroke="'+c2+'" stroke-width="7" fill="none" stroke-linecap="round"/>';
+    g+=petFeet([[82,182],[118,182]],st,c2);
+    g+='<ellipse cx="'+(100-rx+4)+'" cy="140" rx="'+armR+'" ry="'+(armR+6)+'" fill="'+c2+'"/><ellipse cx="'+(100+rx-4)+'" cy="140" rx="'+armR+'" ry="'+(armR+6)+'" fill="'+c2+'"/>';
+    g+='<ellipse cx="100" cy="144" rx="'+rx+'" ry="38" fill="'+c+'"/><ellipse cx="100" cy="150" rx="'+(rx*0.58)+'" ry="24" fill="#F3D2A6"/>'+bellyMark;
+    g+='<ellipse cx="66" cy="78" rx="12" ry="24" fill="'+c2+'" transform="rotate(18 66 78)"/><ellipse cx="134" cy="78" rx="12" ry="24" fill="'+c2+'" transform="rotate(-18 134 78)"/>';
+    g+='<circle cx="100" cy="82" r="32" fill="'+c+'"/><ellipse cx="100" cy="98" rx="17" ry="12" fill="#F3D2A6"/><ellipse cx="100" cy="92" rx="6" ry="4.5" fill="#3a2414"/>';
+    g+=petEyes(87,113,78,mood).replace(/CURRENT/g,c)+petMouth(100,104,mood);
+    if(mood==="feliz") g+='<path d="M96 108 q4 10 8 0" fill="#E24B4A"/>';
+    g+=petAccessories(st,{x:100,y:56,w:58},null,{x:100,y:128});
+  } else {
+    var c="#8C8C96", c2="#6E6E78";
+    g+='<path d="M'+(100+rx-8)+' 168 q34 -2 30 -40 q-2 -10 -8 -6 q4 26 -22 34" fill="'+c2+'"/>';
+    g+=petFeet([[84,182],[116,182]],st,c2);
+    g+='<ellipse cx="'+(100-rx+5)+'" cy="142" rx="'+(armR-1)+'" ry="'+(armR+5)+'" fill="'+c2+'"/><ellipse cx="'+(100+rx-5)+'" cy="142" rx="'+(armR-1)+'" ry="'+(armR+5)+'" fill="'+c2+'"/>';
+    g+='<ellipse cx="100" cy="145" rx="'+(rx*0.94)+'" ry="36" fill="'+c+'"/><ellipse cx="100" cy="152" rx="'+(rx*0.52)+'" ry="22" fill="#E9E9EE"/>'+bellyMark;
+    g+='<path d="M72 66 l-4 -26 l22 14 z M128 66 l4 -26 l-22 14 z" fill="'+c+'"/><path d="M74 60 l-2 -14 l12 8 z M126 60 l2 -14 l-12 8 z" fill="#F2A7B8"/>';
+    g+='<circle cx="100" cy="84" r="31" fill="'+c+'"/><path d="M96 96 l4 4 l4 -4 z" fill="#F2A7B8"/>';
+    g+='<path d="M70 98 h16 M70 104 h16 M114 98 h16 M114 104 h16" stroke="#555" stroke-width="1.5"/>';
+    g+=petEyes(88,112,82,mood,"#3B7D4F").replace(/CURRENT/g,c)+petMouth(100,106,mood);
+    g+=petAccessories(st,{x:100,y:58,w:56},null,{x:100,y:130});
+  }
+  var k=0.56+0.085*st;
+  var zz=mood==="dormido"?'<text x="150" y="50" font-size="18" font-weight="700" fill="#7F77DD" class="pet-zz">z</text>':"";
+  return '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+PETS[kind].especie+'"><ellipse cx="100" cy="192" rx="'+(50*k)+'" ry="5" fill="rgba(0,0,0,.08)"/><g transform="translate(100 190) scale('+k.toFixed(3)+') translate(-100 -190)"><g class="pet-body pet-'+mood+'">'+g+'</g></g>'+zz+'</svg>';
+}
+var PET_EXTRA={toby:1,mishi:1};
+(function(){
+  var FONDOS=[
+    {k:"plaza",ic:"🌳",n:"Plaza",cond:"",ok:function(){ return true; },svg:'<rect width="200" height="200" fill="#DCEEFB"/><circle cx="160" cy="40" r="16" fill="#FAC775"/><rect y="150" width="200" height="50" fill="#9BD07A"/><rect x="20" y="96" width="8" height="58" fill="#8B5A2B"/><circle cx="24" cy="90" r="22" fill="#5DA34A"/><circle cx="180" cy="120" r="14" fill="#5DA34A"/><rect x="178" y="128" width="4" height="26" fill="#8B5A2B"/>'},
+    {k:"pista",ic:"🏟",n:"Pista",cond:"10 entrenos",ok:function(){ var n=0; [D.runs,D.gym,D.bici,D.trekking].forEach(function(a){ n+=(a||[]).length; }); return n>=10; },svg:'<rect width="200" height="200" fill="#EAF3FB"/><rect y="140" width="200" height="60" fill="#D85A30"/><path d="M0 158 H200 M0 176 H200 M0 194 H200" stroke="#fff" stroke-width="2" opacity=".8"/><rect x="0" y="128" width="200" height="12" fill="#9BD07A"/>'},
+    {k:"montana",ic:"⛰",n:"Montaña",cond:"Un trekking",ok:function(){ return (D.trekking||[]).length>0; },svg:'<rect width="200" height="200" fill="#E6EEF5"/><path d="M0 160 L50 80 L90 140 L130 60 L200 150 V200 H0 Z" fill="#8FA9BE"/><path d="M130 60 L145 82 L120 82 Z M50 80 L62 98 L40 98 Z" fill="#fff"/><rect y="160" width="200" height="40" fill="#7FB069"/>'},
+    {k:"playa",ic:"🏖",n:"Playa",cond:"10 kg menos",ok:function(){ var ps=(D.peso||[]).slice().sort(function(a,b){ return a.fecha<b.fecha?-1:1; }); return ps.length>1 && ps[0].val-ps[ps.length-1].val>=10; },svg:'<rect width="200" height="200" fill="#D8F0FA"/><rect y="120" width="200" height="40" fill="#5BB5D9"/><rect y="156" width="200" height="44" fill="#F3DDA8"/><circle cx="40" cy="40" r="15" fill="#FAC775"/>'}
+  ];
+  function vFondo(){ var k=(D.cfg.pet&&D.cfg.pet.fondo)||"plaza", f=FONDOS.filter(function(x){ return x.k===k; })[0]; if(!f||!f.ok()) f=FONDOS[0]; return f; }
+  function vEscena(s,cls){ return '<div class="v-esc '+(cls||'')+'"><svg viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'+vFondo().svg+'</svg>'+drawPet(s.kind,s)+'</div>'; }
+
+  // fuertes de las mascotas nuevas
+  var _pS3=petState; petState=function(){
+    var s=_pS3.apply(this,arguments); if(!s) return s;
+    var desde=(D.cfg.pet&&D.cfg.pet.desde)||tod(), extra=0;
+    if(s.kind==="toby"){ var dias={}; [D.runs,D.gym,D.bici,D.trekking].forEach(function(a){ (a||[]).forEach(function(x){ if(x.fecha>=desde&&x.fecha<=tod()) dias[x.fecha]=1; }); }); Object.keys(dias).forEach(function(d){ if(dias[addDays(d,-1)]) extra+=20; }); }
+    if(s.kind==="mishi") (D.sleep||[]).forEach(function(x){ if(x.fecha>=desde && (x.hrs||0)>=7) extra+=15; });
+    if(extra){ s.xp+=extra; var st=0; PET_STAGES.forEach(function(x,i){ if(s.xp>=x.xp) st=i; }); s.stage=st+1; s.stageName=PET_STAGES[st].n; s.next=PET_STAGES[st+1]; s.prevXp=PET_STAGES[st].xp; }
+    return s;
+  };
+
+  // ── mini mascota arriba en todas las pantallas ──
+  function vMini(){
+    var tb=document.getElementById("hd-chip"); tb=tb&&tb.parentNode; if(!tb) return;
+    var b=document.getElementById("v-mini");
+    var s=petState();
+    if(!s){ if(b) b.style.display="none"; return; }
+    if(!b){ b=document.createElement("button"); b.id="v-mini"; b.onclick=function(){ goTab("armario"); }; tb.insertBefore(b, document.getElementById("hd-chip")); }
+    b.style.display=""; b.setAttribute("aria-label","Ver a "+s.nombre);
+    b.innerHTML=drawPet(s.kind,s);
+  }
+  window.vMini=vMini;
+  var _STv=ST; ST=function(id,btn){ _STv.apply(this,arguments); try{ vMini(); }catch(e){} if(id==="armario") vArmario(); };
+
+  // ── cambiar de mascota sin perder la experiencia ──
+  var vEligiendo=false;
+  changePet=function(){ vEligiendo=true; petChoice=(D.cfg.pet&&D.cfg.pet.tipo)||"pancho"; goTab("mascota"); rMascota(); };
+  var _ad=adoptPet; adoptPet=function(){
+    if(vEligiendo && D.cfg.pet){
+      var nm=gv("pet-name").trim(), viejo=D.cfg.pet.nombre, tipoViejo=D.cfg.pet.tipo;
+      D.cfg.pet.tipo=petChoice;
+      D.cfg.pet.nombre=nm || (viejo && PETS[tipoViejo] && viejo!==PETS[tipoViejo].nombre ? viejo : PETS[petChoice].nombre);
+      vEligiendo=false; saveD(); rMascota(); try{ rDashPet(); }catch(e){} vMini(); uiToast("🐾 "+D.cfg.pet.nombre+" es tu nuevo compañero"); return;
+    }
+    return _ad.apply(this,arguments);
+  };
+  var _rM7=rMascota; rMascota=function(){
+    if(vEligiendo && D.cfg.pet){
+      var keep=D.cfg.pet; D.cfg.pet=null;
+      try{ _rM7.apply(this,arguments); } finally { D.cfg.pet=keep; }
+      var el=document.getElementById("pet-main"); if(!el) return;
+      var bt=el.querySelector(".btn-p"); if(bt) bt.textContent="Elegir a "+PETS[petChoice].nombre;
+      el.insertAdjacentHTML("afterbegin",'<div style="font-size:13px;color:#555;margin-bottom:10px">Tu experiencia, tu ropa y tus logros pasan al nuevo compañero.</div>');
+      el.insertAdjacentHTML("beforeend",'<div style="text-align:right;margin-top:8px"><button class="btn btn-sm" onclick="vCancelar()">Cancelar</button></div>');
+      return;
+    }
+    _rM7.apply(this,arguments);
+    var el2=document.querySelector("#pet-main .pet-stage"); var s=petState();
+    if(el2 && s){ el2.outerHTML=vEscena(s); }
+  };
+  window.vCancelar=function(){ vEligiendo=false; rMascota(); };
+
+  // ── Inicio: escena, botones a la vista y menos bloques ──
+  var _rI7=rInicio; rInicio=function(){
+    _rI7.apply(this,arguments);
+    var el=document.getElementById("inicio-body"); if(!el) return; var s=petState();
+    var ip=el.querySelector(".ini-pet");
+    if(ip && s){
+      ip.outerHTML=vEscena(s,'v-ini').replace('<div class="v-esc v-ini">','<div class="v-esc v-ini" onclick="goTab(\'mascota\')" role="button" aria-label="Ver a '+esc(s.nombre)+'">');
+      var bub=el.querySelector(".ini-bubble");
+      if(bub && !document.getElementById("v-botones")) bub.insertAdjacentHTML("afterend",'<div id="v-botones" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:420px;margin:0 auto 12px"><button class="btn btn-p" onclick="goTab(\'armario\')">👕 Vestir</button><button class="btn" onclick="changePet()">🔄 Cambiar mascota</button></div>');
+    }
+    // "Para hoy": solo el consejo más importante; los accesos rápidos ya están en el botón +
+    var recs=el.querySelectorAll(".ini-rec"); for(var i=1;i<recs.length;i++) recs[i].style.display="none";
+    var q=el.querySelector(".ini-quick"); if(q) q.style.display="none";
+    vMini();
+  };
+
+  // ── Armario ──
+  var main=document.querySelector(".main"), nav=document.querySelector(".nav");
+  if(main && !document.getElementById("tab-armario")){ var t=document.createElement("div"); t.className="tab"; t.id="tab-armario"; t.innerHTML='<div id="armario-body" style="max-width:520px;margin:0 auto"></div>'; main.appendChild(t); }
+  if(nav && !navBtn("armario")){ var b=document.createElement("button"); b.className="nv"; b.setAttribute("onclick","ST('armario',this)"); b.innerHTML="&#128085; Armario"; nav.appendChild(b); }
+  var vPest="ropa";
+  window.vPest=function(p){ vPest=p; vArmario(); };
+  window.vFondoPoner=function(k){ var f=FONDOS.filter(function(x){ return x.k===k; })[0]; if(!f) return; if(!f.ok()){ uiToast("Todavía no lo ganaste: "+f.cond); return; } D.cfg.pet.fondo=k; saveD(); vArmario(); };
+  function vArmario(){
+    var el=document.getElementById("armario-body"); if(!el) return; var s=petState();
+    if(!s){ el.innerHTML='<div class="card"><div class="empty">Primero adoptá una mascota.</div><button class="btn btn-p" onclick="goTab(\'mascota\')">Elegir mascota</button></div>'; return; }
+    var puesta=D.cfg.pet.ropa||[], list, h='<button class="link-btn" onclick="goTab(\'mascota\')" style="margin-bottom:8px">‹ '+esc(s.nombre)+'</button>'+vEscena(s,'v-chica');
+    h+='<div class="or-sub" style="margin-top:12px">'+[["ropa","Ropa"],["acc","Accesorios"],["fondo","Fondos"]].map(function(x){ return '<button class="'+(vPest===x[0]?'on':'')+'" onclick="vPest(\''+x[0]+'\')">'+x[1]+'</button>'; }).join("")+'</div><div class="or-med">';
+    if(vPest==="fondo") list=FONDOS.map(function(f){ var ok=f.ok(), on=vFondo().k===f.k; return '<button class="'+(ok?'':'no')+'" onclick="vFondoPoner(\''+f.k+'\')" style="'+(on?'border:2px solid #7F77DD':'')+'"><span>'+f.ic+'</span>'+f.n+'<small>'+(ok?(on?'Puesto':'Ganado'):f.cond)+'</small></button>'; });
+    else list=(window.PM_ROPA||[]).filter(function(it){ return vPest==="acc"?it.t==="acc":it.t!=="acc"; }).map(function(it){ var ok=it.ok(), on=ok&&puesta.indexOf(it.k)>=0; return '<button class="'+(ok?'':'no')+'" onclick="pmPoner(\''+it.k+'\')" style="'+(on?'border:2px solid #7F77DD':'')+'"><span>'+it.ic+'</span>'+it.n+'<small>'+(ok?(on?'Puesto':'Ganado'):it.cond)+'</small></button>'; });
+    h+=list.join("")+'</div><div style="font-size:12px;color:#888;margin-top:10px">Tocá lo que ganaste para ponérselo o sacárselo. Lo que falta dice cómo se gana.</div>';
+    el.innerHTML='<div class="card">'+h+'</div>';
+  }
+  window.vArmario=vArmario;
+  var _pp=pmPoner; pmPoner=window.pmPoner=function(k){ _pp.apply(this,arguments); if(uiTabActual()==="armario") vArmario(); vMini(); };
+  // el armario es parte de Hoy
+  MENU_GROUPS.forEach(function(g){ if(g.t==="Hoy" && g.ids.indexOf("armario")<0) g.ids.push("armario"); });
+  try{ buildDrawer(); }catch(e){}
+
+  // ── Progreso: el coach semanal arriba, y el Análisis sin lo repetido de Inicio ──
+  var coach=document.getElementById("coach-body"), tp=document.getElementById("tab-progreso");
+  if(coach && tp){ var card=coach.closest(".card"); if(card){ var first=tp.querySelector(".card"); if(first && first.nextSibling) tp.insertBefore(card, first.nextSibling); else tp.appendChild(card); } }
+  ["dash-pet","dash-cocina","dash-agua"].forEach(function(id){ var e=document.getElementById(id); if(e) e.style.display="none"; });
+  var ov=document.getElementById("live-training-overlay"); if(ov) document.body.appendChild(ov);
+  var _rP7=rProgreso; rProgreso=function(){
+    try{ _rP7.apply(this,arguments); } finally {
+      var t=Array.prototype.filter.call(document.querySelectorAll("#tab-progreso .sttl"),function(x){ return /meta 7:00/.test(x.textContent); })[0];
+      var c=D.cfg||{}, km={"5K":5,"10K":10,"21K":21.0975,"42K":42.195}[c.rd]||42.195, p=String(c.ro||"").split(":").map(Number), sec=p.length===3?p[0]*3600+p[1]*60+p[2]:p.length===2?p[0]*60+p[1]:0;
+      if(t && sec>0){ var ps=Math.round(sec/km); t.innerHTML="&#127939; Progreso de ritmo → tu meta "+Math.floor(ps/60)+":"+String(ps%60).padStart(2,"0")+"/km"; }
+    }
+  };
+
+  var st=document.createElement("style");
+  st.textContent=".v-esc{position:relative;aspect-ratio:1/1;max-width:300px;margin:0 auto;border-radius:24px;overflow:hidden;cursor:pointer}.v-esc.v-chica{max-width:210px}.v-esc>svg{position:absolute;inset:0;width:100%;height:100%;display:block}"+
+    "#v-mini{width:38px;height:38px;border-radius:50%;background:#fff;border:2px solid rgba(255,255,255,.6);padding:0;overflow:hidden;flex:none;cursor:pointer;margin-left:auto}#v-mini svg{width:100%;height:100%;display:block}"+
+    ".or-med button{font:inherit;color:inherit;cursor:pointer;border:0;background:#f5f5f0;border-radius:12px;padding:10px 4px;font-size:12px;font-weight:600}.or-med button span{display:block;font-size:24px}.or-med button small{display:block;font-weight:400;color:#888;font-size:11px}"+
+    "@media (prefers-color-scheme:dark){.or-med button{background:#26262a}}";
   document.head.appendChild(st);
 })();
 </script>
