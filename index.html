@@ -171,16 +171,24 @@ tr:last-child td{border-bottom:none;}tr:hover td{background:#fafaf8;}
 .msg-err{background:#FCEBEB;color:#A32D2D;border:1px solid #F7C1C1;border-radius:8px;padding:9px 12px;font-size:13px;margin-bottom:12px;display:none;}
 .msg-ok{background:#EAF3DE;color:#3B6D11;border:1px solid #9FE1CB;border-radius:8px;padding:9px 12px;font-size:13px;margin-bottom:12px;display:none;}
 .link-btn{border:none;background:none;color:#378ADD;cursor:pointer;font-size:13px;font-weight:600;padding:0;text-decoration:none;}
-.pet-body{animation:petBreath 3s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%;}
-.pet-feliz{animation:petHop 1.1s ease-in-out infinite;}
+.pet-body{--sx:1;--dur:1;transform:scale(var(--sx),1);animation:petBreath calc(3s*var(--dur)) ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%;}
+.pet-feliz{animation:petHop calc(1.1s*var(--dur)) ease-in-out infinite;}
 .pet-dormido{animation:petBreath 5s ease-in-out infinite;}
-.pet-aburrido{animation:petSway 4s ease-in-out infinite;}
+.pet-aburrido{animation:petSway calc(4s*var(--dur)) ease-in-out infinite;}
+.pet-cansado{animation:petBreath calc(4.5s*var(--dur)) ease-in-out infinite;}
+.pet-body.pet-act-corre{animation:petRun calc(.55s*var(--dur)) ease-in-out infinite;}
+.pet-body.pet-act-fuerza{animation:petFlex calc(1.4s*var(--dur)) ease-in-out infinite;}
+.pet-body.pet-act-camina{animation:petWalk calc(1s*var(--dur)) ease-in-out infinite;}
+.pet-body.pet-act-bici{animation:petWalk calc(.7s*var(--dur)) ease-in-out infinite;}
+@keyframes petRun{0%,100%{transform:scale(var(--sx),1) translateY(0) rotate(-3deg)}50%{transform:scale(calc(var(--sx)*1.03),.97) translateY(-10px) rotate(3deg)}}
+@keyframes petFlex{0%,100%{transform:scale(var(--sx),1)}50%{transform:scale(calc(var(--sx)*1.07),1.04)}}
+@keyframes petWalk{0%,100%{transform:scale(var(--sx),1) rotate(-4deg)}50%{transform:scale(var(--sx),1) translateY(-4px) rotate(4deg)}}
 .pet-zz{animation:petZz 2.5s ease-in-out infinite;}
-@keyframes petBreath{0%,100%{transform:scale(1,1)}50%{transform:scale(1.02,.98)}}
-@keyframes petHop{0%,100%{transform:translateY(0)}40%{transform:translateY(-8px)}60%{transform:translateY(0) scale(1.04,.96)}}
-@keyframes petSway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
+@keyframes petBreath{0%,100%{transform:scale(var(--sx),1)}50%{transform:scale(calc(var(--sx)*1.03),.97)}}
+@keyframes petHop{0%,100%{transform:scale(var(--sx),1) translateY(0)}40%{transform:scale(var(--sx),1) translateY(-8px)}60%{transform:scale(calc(var(--sx)*1.04),.96) translateY(0)}}
+@keyframes petSway{0%,100%{transform:scale(var(--sx),1) rotate(-2deg)}50%{transform:scale(var(--sx),1) rotate(2deg)}}
 @keyframes petZz{0%,100%{opacity:.2;transform:translateY(0)}50%{opacity:1;transform:translateY(-6px)}}
-@media (prefers-reduced-motion:reduce){.pet-body,.pet-zz{animation:none}}
+@media (prefers-reduced-motion:reduce){.pet-body,.pet-body[class*="pet-act"],.pet-zz{animation:none}}
 .nav{display:none!important;}
 .menu-btn{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:8px;width:42px;height:42px;font-size:20px;cursor:pointer;flex:none;margin-right:4px;}
 .topbar{justify-content:flex-start;}
@@ -4957,7 +4965,7 @@ function petFeet(feet, stage, col){
 }
 function drawPet(kind, o){
   o=o||{}; var st=o.stage||1, slim=o.slim||0, musc=o.musc||0, belly=!!o.belly, mood=o.mood||"normal";
-  var bw=1.18-0.3*slim+(belly?0.14:0), k=0.56+0.085*st;
+  var bw=1.4-0.56*slim+(belly?0.1:0), k=0.56+0.085*st;
   var g="";
   if(st>=5) g+='<path d="M'+(100-40*bw)+' 112 Q100 100 '+(100+40*bw)+' 112 L'+(100+55*bw)+' 182 Q100 192 '+(100-55*bw)+' 182 Z" fill="#7F77DD" opacity=".85"/>';
   var rx=44*bw, abs=(musc>0.45&&!belly)?'<path d="M100 126 v34 M90 134 h20 M90 146 h20" stroke="rgba(0,0,0,.18)" stroke-width="2.5" fill="none"/>':"";
@@ -5026,7 +5034,7 @@ function drawPet(kind, o){
     g+=petAccessories(st,{x:100,y:108,w:Math.min(78,rx*1.7)},null,{x:100,y:168});
   }
   var zz=mood==="dormido"?'<text x="150" y="50" font-size="18" font-weight="700" fill="#7F77DD" class="pet-zz">z</text><text x="162" y="36" font-size="13" font-weight="700" fill="#7F77DD" class="pet-zz">z</text>':"";
-  return '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+esc(PETS[kind]?PETS[kind].especie:"Mascota")+'"><ellipse cx="100" cy="192" rx="'+(50*k)+'" ry="5" fill="rgba(0,0,0,.08)"/><g transform="translate(100 190) scale('+k.toFixed(3)+') translate(-100 -190)"><g class="pet-body pet-'+mood+'">'+g+'</g></g>'+zz+'</svg>';
+  return '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+esc(PETS[kind]?PETS[kind].especie:"Mascota")+'"><ellipse cx="100" cy="192" rx="'+(50*k)+'" ry="5" fill="rgba(0,0,0,.08)"/><g transform="translate(100 190) scale('+k.toFixed(3)+') translate(-100 -190)"><g class="pet-body pet-'+mood+(o.act?' pet-act-'+o.act:'')+'" style="--sx:'+(1+0.16*(1-slim)).toFixed(3)+';--dur:'+(1+0.7*(1-slim)).toFixed(2)+'">'+g+'</g></g>'+zz+'</svg>';
 }
 
 // ── UI ──
@@ -5075,7 +5083,7 @@ function rMascota(){
   html+=petBar("💪 Fuerza",s.fuerza,"#D85A30",s.gym14+" gym en 14 días");
   html+=petBar("⚡ Energía",s.energia,"#1D9E75",(s.sleepScore!=null?"sueño "+s.sleepScore+"%":"sin sueño cargado")+(s.foodScore!=null?" · comida "+s.foodScore+"%":""));
   html+='<div style="font-size:12px;color:#555;margin-top:8px;line-height:1.7">';
-  html+='🧍 Silueta: <strong>'+Math.round(s.slim*100)+'%</strong> del camino a tu peso meta'+(D.cfg.pesoMeta?'':' <span style="color:#aaa">(poné tu meta en Perfil)</span>')+'<br>';
+  html+='🧍 Cuerpo: '+(s.pesoAct?'refleja tus <strong>'+String(s.pesoAct).replace(".",",")+' kg</strong>'+(D.cfg.pesoMeta?' y se va afinando a medida que bajás a '+String(D.cfg.pesoMeta).replace(".",",")+' kg ('+Math.round(s.slim*100)+'% del camino)':' <span style="color:#aaa">(poné tu peso meta en Mi objetivo)</span>'):'cargá tu peso para que lo refleje')+'<br>';
   html+='💪 Músculo: <strong>'+(s.musc>0.66?"bien marcado":s.musc>0.33?"marcándose":"poco")+'</strong> (gimnasio de las últimas 4 semanas)<br>';
   html+='🍽 Pancita: <strong>'+(s.belly?"sí, te pasaste 2 de los últimos 3 días":"no")+'</strong>';
   if(s.kind==="brasa") html+='<br>🔥 Fuego: <strong>'+Math.round(s.fire*100)+'%</strong> (minutos en zona 4-5, últimos 14 días)';
@@ -7865,7 +7873,7 @@ rBikesGarage=function(){
   if(typeof stMerge==="function"){
     var _sm=stMerge; stMerge=function(lista){
       var r=_sm.apply(this,arguments);
-      (D.runs||[]).forEach(function(x){ if(x.stravaId && !x.zapaId && !x.zapaAuto){ var z=eqZapaPara(x.tipo); if(z){ x.zapaId=z.id; x.zapaAuto=1; } } });
+      if(window.zpAsignar) zpAsignar(); else (D.runs||[]).forEach(function(x){ if(x.stravaId && !x.zapaId && !x.zapaAuto){ var z=eqZapaPara(x.tipo); if(z){ x.zapaId=z.id; x.zapaAuto=1; } } });
       var bk=eqBikePara(); if(bk) (D.bici||[]).forEach(function(x){ if(x.stravaId && !x.bikeId && !x.bikeAuto && x.fecha>=(bk.fecha||"")){ x.bikeId=bk.id; x.bikeAuto=1; } });
       return r;
     };
@@ -9373,7 +9381,7 @@ PETS.toby={nombre:"Toby",especie:"Perro",emoji:"🐶",fuerte:"Constancia",desc:"
 PETS.mishi={nombre:"Mishi",especie:"Gata",emoji:"🐱",fuerte:"Descanso",desc:"Tranquila y elegante. Dormir 7 horas o más le da el doble de experiencia."};
 function drawPetExtra(kind,o){
   o=o||{}; var st=o.stage||1, slim=o.slim||0, musc=o.musc||0, belly=!!o.belly, mood=o.mood||"normal";
-  var bw=1.18-0.3*slim+(belly?0.14:0), rx=42*bw, armR=7+9*musc, g="";
+  var bw=1.4-0.56*slim+(belly?0.1:0), rx=42*bw, armR=7+9*musc, g="";
   var bellyMark=belly?'<ellipse cx="100" cy="152" rx="'+(rx*0.55)+'" ry="18" fill="rgba(255,255,255,.25)"/>':"";
   if(kind==="toby"){
     var c="#D9A066", c2="#B07A3E";
@@ -9400,7 +9408,7 @@ function drawPetExtra(kind,o){
   }
   var k=0.56+0.085*st;
   var zz=mood==="dormido"?'<text x="150" y="50" font-size="18" font-weight="700" fill="#7F77DD" class="pet-zz">z</text>':"";
-  return '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+PETS[kind].especie+'"><ellipse cx="100" cy="192" rx="'+(50*k)+'" ry="5" fill="rgba(0,0,0,.08)"/><g transform="translate(100 190) scale('+k.toFixed(3)+') translate(-100 -190)"><g class="pet-body pet-'+mood+'">'+g+'</g></g>'+zz+'</svg>';
+  return '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+PETS[kind].especie+'"><ellipse cx="100" cy="192" rx="'+(50*k)+'" ry="5" fill="rgba(0,0,0,.08)"/><g transform="translate(100 190) scale('+k.toFixed(3)+') translate(-100 -190)"><g class="pet-body pet-'+mood+(o.act?' pet-act-'+o.act:'')+'" style="--sx:'+(1+0.16*(1-slim)).toFixed(3)+';--dur:'+(1+0.7*(1-slim)).toFixed(2)+'">'+g+'</g></g>'+zz+'</svg>';
 }
 var PET_EXTRA={toby:1,mishi:1};
 (function(){
@@ -9522,6 +9530,85 @@ var PET_EXTRA={toby:1,mishi:1};
     ".or-med button{font:inherit;color:inherit;cursor:pointer;border:0;background:#f5f5f0;border-radius:12px;padding:10px 4px;font-size:12px;font-weight:600}.or-med button span{display:block;font-size:24px}.or-med button small{display:block;font-weight:400;color:#888;font-size:11px}"+
     "@media (prefers-color-scheme:dark){.or-med button{background:#26262a}}";
   document.head.appendChild(st);
+})();
+</script>
+<script>
+"use strict";
+// ═══ ZAPAS Y CUERPO: la zapatilla elegida suma sola los km de Strava; la mascota refleja tu peso y se mueve según lo que hiciste ═══
+(function(){
+  // ── cuerpo: se ve gordito con tu peso de partida y se afina a medida que bajás ──
+  var _pSz=petState; petState=function(){
+    var s=_pSz.apply(this,arguments); if(!s) return s;
+    var ps=(D.peso||[]).filter(function(x){ return x.val; }).slice().sort(function(a,b){ return a.fecha<b.fecha?-1:1; });
+    if(ps.length){
+      var act=ps[ps.length-1].val, max=Math.max.apply(null,ps.map(function(x){ return x.val; })), meta=parseFloat(D.cfg.pesoMeta)||0;
+      s.pesoAct=act;
+      if(meta && max>meta) s.slim=Math.max(0,Math.min(1,(max-act)/(max-meta)));
+    }
+    var hoy=tod(), hizo=function(a){ return (a||[]).some(function(x){ return x.fecha===hoy; }); };
+    s.act = s.mood==="dormido" ? "" : hizo(D.runs) ? "corre" : hizo(D.gym) ? "fuerza" : hizo(D.bici) ? "bici" : hizo(D.trekking) ? "camina" : "";
+    return s;
+  };
+
+  // ── zapatillas ──
+  function zpNom(s){ return s ? s.nombre : ""; }
+  // las caminatas también gastan las zapatillas
+  var _esk=eqShoeKm; eqShoeKm=window.eqShoeKm=function(s){
+    var r=_esk.apply(this,arguments);
+    (D.trekking||[]).forEach(function(t){ if(t.zapaId==s.id){ var k=parseFloat(t.dist)||0; r.log+=k; r.total+=k; r.n++; if(t.fecha>r.ult) r.ult=t.fecha; } });
+    return r;
+  };
+  // pone la zapatilla elegida en lo que entró de Strava desde el día que la empezaste a usar
+  function zpAsignar(){
+    var act=eqActivas(); if(!act.length) return {};
+    if(!D.cfg.zapaDef && act.length===1) D.cfg.zapaDef=act[0].id;
+    var sum={};
+    function poner(x,z){ if(!z || (z.fecha && x.fecha<z.fecha)) return; x.zapaId=z.id; x.zapaAuto=1; sum[z.id]=(sum[z.id]||0)+(parseFloat(x.dist)||0); }
+    (D.runs||[]).forEach(function(x){ if(x.stravaId && !x.zapaId && !x.zapaAuto) poner(x, eqZapaPara(x.tipo)); });
+    (D.trekking||[]).forEach(function(x){ if(x.stravaId && !x.zapaId && !x.zapaAuto) poner(x, eqZapaPara("")); });
+    return sum;
+  }
+  window.zpAsignar=function(){
+    var sum=zpAsignar(), ids=Object.keys(sum).filter(function(k){ return sum[k]>0; });
+    if(ids.length){
+      var txt=ids.map(function(id){ var s=(D.shoes||[]).filter(function(x){ return String(x.id)===id; })[0]; return String(Math.round(sum[id]*10)/10).replace(".",",")+" km a tus "+zpNom(s); }).join(" y ");
+      setTimeout(function(){ try{ uiToast("👟 Sumé "+txt); }catch(e){} },300);
+    }
+    return sum;
+  };
+  // también al entrar y al abrir zapatillas, por si elegiste la zapatilla después de que entró el entreno
+  function zpRevisar(){ var sum=zpAsignar(); if(Object.keys(sum).length) saveD(); }
+  var _en=enterApp; enterApp=async function(){ var r=await _en.apply(this,arguments); try{ zpRevisar(); }catch(e){} return r; };
+
+  // elegir la zapatilla que estás usando, bien a la vista
+  window.zpElegir=function(v){ D.cfg.zapaDef=v?parseInt(v):null; saveD(); zpRevisar(); rShoes(); uiToast(v?"👟 Listo: lo que entre de Strava suma en tus "+zpNom((D.shoes||[]).filter(function(x){ return String(x.id)===String(v); })[0]):"Sin zapatilla elegida"); };
+  var _rs=rShoes; rShoes=function(){
+    try{ zpRevisar(); }catch(e){}
+    _rs.apply(this,arguments);
+    var grid=document.getElementById("shoe-g"); if(!grid) return;
+    var act=eqActivas(); if(!act.length) return;
+    var def=D.cfg.zapaDef, h='<div class="card" style="padding:14px;margin-bottom:12px;border:2px solid '+(def?'#1D9E75':'#EF9F27')+'">';
+    h+='<div style="font-weight:800;font-size:15px;margin-bottom:6px">👟 Las que estás usando ahora</div>';
+    h+='<select onchange="zpElegir(this.value)" style="width:100%;font-size:15px;padding:10px;border-radius:10px">'+(def?'':'<option value="">Elegí tus zapatillas</option>')+act.map(function(s){ return '<option value="'+s.id+'"'+(s.id==def?' selected':'')+'>'+esc(s.nombre)+(s.marca?' · '+esc(s.marca):'')+'</option>'; }).join("")+'</select>';
+    h+='<div style="font-size:12px;color:#666;margin-top:8px">'+(def?'Cada entreno o caminata que entre de Strava les suma los km solo, hasta que elijas otras.':'<strong style="color:#BA7517">Todavía no elegiste:</strong> elegí una para que los km de Strava se sumen solos.')+'</div></div>';
+    grid.insertAdjacentHTML("afterbegin",h);
+  };
+  // aviso en Inicio si hay varias y ninguna elegida
+  var _rIz=rInicio; rInicio=function(){
+    _rIz.apply(this,arguments);
+    var el=document.getElementById("inicio-body"); if(!el || D.cfg.zapaDef || eqActivas().length<2 || document.getElementById("zp-aviso")) return;
+    var or=el.querySelector(".or-card"); if(!or) return;
+    or.insertAdjacentHTML("afterend",'<div id="zp-aviso" class="card" style="cursor:pointer;display:flex;gap:10px;align-items:center" onclick="goTab(\'shoes\')"><div style="font-size:24px">👟</div><div style="font-size:13px"><strong>Elegí qué zapatillas estás usando</strong><br><span style="color:#666">Así los km de Strava se suman solos.</span></div></div>');
+  };
+  // el detalle de cada zapatilla también lista las caminatas
+  if(typeof openShoeDetail==="function"){
+    var _od=openShoeDetail; openShoeDetail=function(id){
+      var extra=(D.trekking||[]).filter(function(t){ return t.zapaId==id; }).map(function(t){ return Object.assign({},t,{tipo:"Caminata",_tk:1}); });
+      if(!extra.length) return _od.apply(this,arguments);
+      var orig=D.runs; D.runs=orig.concat(extra);
+      try{ return _od.apply(this,arguments); } finally { D.runs=orig; }
+    };
+  }
 })();
 </script>
 </body>
