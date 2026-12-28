@@ -5,6 +5,8 @@ const PUBLICA = "BMr9tNdx-NALfaTwoSGHhAm9MzLGtZWCnuXRWQ1V1aC4MYhIcwVgqdo6BUu_NFJ
 
 export default async (req) => {
   if (req.method === "GET") {
+    const diag = (process.env.DIAG_TOKEN || "").trim();
+    if (!diag || req.headers.get("x-diag-token") !== diag) return new Response("No encontrado", { status: 404 });
     // diagnóstico sin datos privados: ¿están las claves y funciona el guardado?
     const pub = (process.env.VAPID_PUBLIC_KEY || "").trim(), priv = (process.env.VAPID_PRIVATE_KEY || "").trim();
     let guardado = false;

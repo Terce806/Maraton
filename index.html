@@ -5455,17 +5455,7 @@ doLogin=async function(){
 
 // Cuenta vieja: se verifica la contraseña como antes y se ofrece pasarla a email
 async function legacyLogin(u,p){
-  var users=getUsers();
-  if(window._fbReady){ var cu=await window._fbGet("users"); if(cu){ Object.keys(cu).forEach(function(k){ users[k]=cu[k]; }); try{ localStorage.setItem(UK,JSON.stringify(users)); }catch(e){} } }
-  if(users[u]==="migrado") throw {message:"Esta cuenta ya se pasó al login seguro. Entrá con tu email."};
-  if(!users[u] || users[u]!==hp(p)) throw {message:"Usuario o contraseña incorrectos."};
-  migrating={u:u,p:p};
-  showBox("box-migrate");
-  document.getElementById("mig-user").textContent=u;
-  var p1=document.getElementById("mig-p1"), p2=document.getElementById("mig-p2");
-  if(p.length>=6){ p1.value=p; p2.value=p; document.getElementById("mig-pass-hint").textContent="Dejamos tu contraseña actual. Podés cambiarla si querés."; }
-  else { p1.value=""; p2.value=""; document.getElementById("mig-pass-hint").textContent="Tu contraseña actual es corta: elegí una nueva de al menos 6 caracteres."; }
-  document.getElementById("mig-email").focus();
+  throw {message:"El ingreso con usuario se cerró por seguridad. Entrá con tu email."};
 }
 
 async function doMigrate(){
@@ -7521,9 +7511,10 @@ function cpRanking(id,cuando){
   var v=CP.datos[id]; if(!v) return null;
   var ws=getWS(0).ymd(), prev=addDays(ws,-7), st=v.stats||{}, mi=v.miembros||{}, out=[];
   Object.keys(mi).forEach(function(u){
-    var s=st[u]||{}, x={uid:u,nombre:s.nombre||mi[u].nombre||"?",emoji:s.emoji||"🏃",racha:s.sem>=prev?(s.racha||0):0,act:s.act||0};
-    if(cuando==="prev"){ var p=s.sem===ws?s.prev:(s.sem===prev?s:null); x.pts=p?p.pts||0:0; x.min=p?p.min||0:0; x.km=p?p.km||0:0; }
-    else { var c=s.sem===ws?s:null; x.pts=c?c.pts:0; x.min=c?c.min:0; x.km=c?c.km:0; x.ent=c?c.ent:0; x.meta=c?c.meta:0; x.sueno=c?c.sueno:0; x.agua=c?c.agua:0; }
+    var N=function(v){ if(v==null) return v; v=Number(v); return isFinite(v)?v:0; };
+    var s=st[u]||{}, x={uid:u,nombre:s.nombre||mi[u].nombre||"?",emoji:s.emoji||"🏃",racha:s.sem>=prev?(N(s.racha)||0):0,act:N(s.act)||0};
+    if(cuando==="prev"){ var p=s.sem===ws?s.prev:(s.sem===prev?s:null); x.pts=p?N(p.pts)||0:0; x.min=p?N(p.min)||0:0; x.km=p?N(p.km)||0:0; }
+    else { var c=s.sem===ws?s:null; x.pts=c?N(c.pts):0; x.min=c?N(c.min):0; x.km=c?N(c.km):0; x.ent=c?N(c.ent):0; x.meta=c?N(c.meta):0; x.sueno=c?N(c.sueno):0; x.agua=c?N(c.agua):0; }
     out.push(x);
   });
   var k=CP.cat;
@@ -7600,8 +7591,21 @@ function cpReglas(){ return '<details class="card" style="padding:12px 14px"><su
 var CASA_F=["despensa","compras","despMov"];
 var CS={unsub:null,unsubM:null,pushing:false,again:false,miembros:null,timer:null};
 function csId(){ var c=D.cfg&&D.cfg.casa; return c&&c.id?c.id:""; }
+function csLimpio(x){
+  if(!x||typeof x!=="object") return null;
+  var o={};
+  Object.keys(x).forEach(function(k){
+    var v=x[k];
+    if(v===null||typeof v==="boolean") o[k]=v;
+    else if(typeof v==="number") o[k]=isFinite(v)?v:0;
+    else if(typeof v==="string") o[k]=v.slice(0,300);
+  });
+  ["id","cantidad","max","delta"].forEach(function(k){ if(o[k]!=null){ var n=Number(o[k]); o[k]=isFinite(n)?n:(k==="id"?0:null); } });
+  if(o.fecha!=null && !/^\d{4}-\d{2}-\d{2}$/.test(o.fecha)) delete o.fecha;
+  return o;
+}
 function csSub(d){
-  var o={cfg:{}}; CASA_F.forEach(function(k){ o[k]=syArr(d&&d[k]); });
+  var o={cfg:{}}; CASA_F.forEach(function(k){ o[k]=syArr(d&&d[k]).map(csLimpio).filter(Boolean); });
   o.borrados={}; var b=(d&&d.borrados)||{};
   Object.keys(b).forEach(function(k){ if(CASA_F.some(function(f){ return k.indexOf(f+"|")===0; })) o.borrados[k]=b[k]; });
   return o;
@@ -8220,7 +8224,7 @@ async function nxdSugerir(){
 function nxdPintarSug(){
   var el=document.getElementById("nxd-sug"); if(!el) return;
   if(!NXD.sug||!NXD.sug.length){ el.innerHTML=""; return; }
-  el.innerHTML=NXD.sug.map(function(o,i){ return '<div style="border:1px solid #9FE1CB;background:#F0FBF5;border-radius:12px;padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="min-width:0"><strong>'+esc(o.nombre)+'</strong><div style="font-size:11px;color:#666">'+Math.round(o.kcal||0)+' kcal · P '+Math.round(o.prot||0)+' g'+(o.minutos?' · ⏱ '+o.minutos+' min':'')+'</div></div><button class="btn btn-sm btn-green" style="flex:none" onclick="nxdElegir('+i+')">Comí esto</button></div><div style="font-size:11px;color:#555;margin-top:4px">'+(o.ingredientes||[]).map(function(g){ return esc(g.nombre)+(g.cantidad?' '+esc(g.cantidad)+' '+esc(g.unidad||''):''); }).join(" · ")+'</div>'+(o.pasos?'<details><summary style="font-size:11px;color:#185FA5;cursor:pointer;margin-top:4px">Cómo se hace</summary><div style="font-size:12px;color:#555;white-space:pre-line;margin-top:4px">'+esc(o.pasos)+'</div></details>':'')+'</div>'; }).join("");
+  el.innerHTML=NXD.sug.map(function(o,i){ return '<div style="border:1px solid #9FE1CB;background:#F0FBF5;border-radius:12px;padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="min-width:0"><strong>'+esc(o.nombre)+'</strong><div style="font-size:11px;color:#666">'+Math.round(o.kcal||0)+' kcal · P '+Math.round(o.prot||0)+' g'+(o.minutos?' · ⏱ '+esc(o.minutos)+' min':'')+'</div></div><button class="btn btn-sm btn-green" style="flex:none" onclick="nxdElegir('+i+')">Comí esto</button></div><div style="font-size:11px;color:#555;margin-top:4px">'+(o.ingredientes||[]).map(function(g){ return esc(g.nombre)+(g.cantidad?' '+esc(g.cantidad)+' '+esc(g.unidad||''):''); }).join(" · ")+'</div>'+(o.pasos?'<details><summary style="font-size:11px;color:#185FA5;cursor:pointer;margin-top:4px">Cómo se hace</summary><div style="font-size:12px;color:#555;white-space:pre-line;margin-top:4px">'+esc(o.pasos)+'</div></details>':'')+'</div>'; }).join("");
 }
 function nxdElegir(i){
   var o=NXD.sug[i]; if(!o) return;

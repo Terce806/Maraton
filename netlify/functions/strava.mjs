@@ -7,6 +7,8 @@ const SITE = "https://marathon-terce.netlify.app";
 const REDIRECT = SITE + "/api/strava-callback";
 export default async (req) => {
   if (req.method === "GET") {
+    const diag = (process.env.DIAG_TOKEN || "").trim();
+    if (!diag || req.headers.get("x-diag-token") !== diag) return new Response("No encontrado", { status: 404 });
     const id = (process.env.STRAVA_CLIENT_ID || "").trim(), secret = (process.env.STRAVA_CLIENT_SECRET || "").trim();
     return Response.json({ clientId: id ? (/^\d+$/.test(id) ? "ok" : "raro (tiene que ser solo números)") : "falta", clientSecret: secret ? (/^[0-9a-f]{40}$/.test(secret) ? "ok" : "raro (largo " + secret.length + ")") : "falta" });
   }

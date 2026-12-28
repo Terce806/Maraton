@@ -48,6 +48,8 @@ export default async (req, context) => {
       if (u.searchParams.get("hub.verify_token") !== (await verifyToken())) return new Response("token inválido", { status: 403 });
       return Response.json({ "hub.challenge": u.searchParams.get("hub.challenge") });
     }
+    const diag = (process.env.DIAG_TOKEN || "").trim();
+    if (!diag || req.headers.get("x-diag-token") !== diag) return new Response("No encontrado", { status: 404 });
     try {
       const { id, secret } = claves();
       const lista = await (await fetch(`https://www.strava.com/api/v3/push_subscriptions?client_id=${id}&client_secret=${secret}`)).json();
