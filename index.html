@@ -8775,5 +8775,251 @@ rRuns=function(){
   var _et=editTrek; editTrek=function(id){ _et.apply(this,arguments); var t=(D.trekking||[]).filter(function(q){ return q.id===id; })[0], m=t?trekMin(t):0, i=document.getElementById("tk-du"); if(i&&m){ var s=Math.round(m*60); i.value=tpFormat(Math.floor(s/3600),Math.floor(s%3600/60),s%60,"dur"); } };
 })();
 </script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// ORDEN 2027: cinco secciones, "Mi objetivo" único, peso en Comida,
+// misiones del día para la mascota, racha, medallas y festejo.
+// Strava y modo bebé no se tocan: solo se les da un lugar en "Más".
+// ═══════════════════════════════════════════════════════════
+(function(){
+  var OR_DIST={"5K":5,"10K":10,"21K":21.0975,"42K":42.195};
+  function orDistKm(){ var c=D.cfg||{}; return OR_DIST[c.rd]||(c.rd&&parseFloat(c.rd))||42.195; }
+  function orDistLabel(){ var c=D.cfg||{}; return c.rd||"42K"; }
+  function orSecs(t){ var p=String(t||"").split(":").map(Number); if(p.some(isNaN)) return 0; return p.length===3?p[0]*3600+p[1]*60+p[2]:p.length===2?p[0]*60+p[1]:0; }
+  function orPace(){ var s=orSecs((D.cfg||{}).ro)/orDistKm(); if(!s) return ""; return Math.floor(s/60)+":"+String(Math.round(s%60)).padStart(2,"0"); }
+  function orNum(v){ return String(Math.round(v*10)/10).replace(".",","); }
+
+  // ── 1. Pestaña Peso: junta el registro (estaba en Perfil) y la evolución (estaba en Cocina) ──
+  var main=document.querySelector(".main");
+  if(main && !document.getElementById("tab-peso")){
+    var tp=document.createElement("div"); tp.className="tab"; tp.id="tab-peso";
+    var reg=document.getElementById("peso-list"), evo=document.getElementById("ck-peso-stats");
+    if(evo && evo.closest(".card")) tp.appendChild(evo.closest(".card"));
+    if(reg && reg.closest(".card")) tp.appendChild(reg.closest(".card"));
+    main.appendChild(tp);
+    var nav=document.querySelector(".nav");
+    if(nav && !navBtn("peso")){ var b=document.createElement("button"); b.className="nv"; b.setAttribute("onclick","ST('peso',this)"); b.innerHTML="&#9878;&#65039; Peso"; nav.appendChild(b); }
+  }
+  var _ST5=ST; ST=function(id,btn){
+    _ST5.apply(this,arguments);
+    if(id==="peso"){ try{ var wf=document.getElementById("w-f"); if(wf&&!wf.value) wf.value=tod(); rPesoList(); rPesoMeta(); }catch(e){} }
+    orSubnav();
+  };
+
+  // ── 2. Secciones: Hoy, Comida, Entreno, Progreso y Más ──
+  var OR_SEC={
+    hoy:{t:"Hoy", ids:[["inicio","Inicio"],["mascota","Mascota"]]},
+    comida:{t:"Comida", ids:[["nutri","Hoy"],["peso","Peso"],["cocina","Cocina"]]},
+    entreno:{t:"Entreno", ids:[["plan","Semana"],["runs","Registro"],["cal","Calendario"],["carreras","Carreras"]], tambien:["gym","bici","trekking","shoes","bikes"]},
+    progreso:{t:"Progreso", ids:[["progreso","Progreso"],["dash","Dashboard"]]}
+  };
+  function orSecDe(id){ var r=null; Object.keys(OR_SEC).forEach(function(k){ OR_SEC[k].ids.forEach(function(x){ if(x[0]===id) r=k; }); (OR_SEC[k].tambien||[]).forEach(function(x){ if(x===id) r=k; }); }); return r; }
+  window.orSecDe=orSecDe;
+  MENU_GROUPS=[
+    {t:"Hoy", ids:["inicio","mascota"]},
+    {t:"Comida", ids:["nutri","peso","cocina"]},
+    {t:"Entreno", ids:["plan","runs","gym","bici","trekking","cal","carreras","shoes","bikes"]},
+    {t:"Progreso", ids:["progreso","dash"]},
+    {t:"Más", ids:["sleep","comp","perfil"]}
+  ];
+  var _bd2=buildDrawer; buildDrawer=function(){
+    _bd2.apply(this,arguments);
+    var list=document.getElementById("drawer-list"); if(!list) return;
+    var extra='<button class="dr-i" onclick="closeDrawer();orAbrirObjetivo()">🎯 Mi objetivo</button>'+
+      '<button class="dr-i" onclick="closeDrawer();orIrStrava()">🔗 Strava</button>';
+    list.insertAdjacentHTML("beforeend",extra);
+  };
+  window.orIrStrava=function(){ goTab("perfil"); setTimeout(function(){ var s=document.getElementById("stv-body"); if(s) s.scrollIntoView({behavior:"smooth",block:"center"}); },300); };
+
+  // tira de sub-secciones arriba de cada sección
+  var sn=document.createElement("div"); sn.id="or-subnav"; sn.className="or-sub";
+  if(main) main.insertBefore(sn, main.firstChild);
+  function orSubnav(){
+    var el=document.getElementById("or-subnav"); if(!el) return;
+    var cur=uiTabActual(), k=orSecDe(cur);
+    if(!k || k==="hoy"){ el.innerHTML=""; el.style.display="none"; return; }
+    el.style.display="flex";
+    el.innerHTML=OR_SEC[k].ids.filter(function(x){ return navBtn(x[0]); }).map(function(x){ return '<button class="'+(x[0]===cur?"on":"")+'" onclick="goTab(\''+x[0]+'\')">'+x[1]+'</button>'; }).join("");
+  }
+  window.orSubnav=orSubnav;
+
+  // barra de abajo: Inicio, Comida, +, Entreno, Progreso
+  var bb=document.getElementById("bbar");
+  if(bb) bb.innerHTML='<button data-b="hoy" onclick="goTab(\'inicio\')"><span class="i">🏠</span>Inicio</button>'+
+    '<button data-b="comida" onclick="goTab(\'nutri\')"><span class="i">🍽</span>Comida</button>'+
+    '<button class="fab" onclick="qaAbrir()" aria-label="Cargar algo">+</button>'+
+    '<button data-b="entreno" onclick="goTab(\'plan\')"><span class="i">🏃</span>Entreno</button>'+
+    '<button data-b="progreso" onclick="goTab(\'progreso\')"><span class="i">📈</span>Progreso</button>';
+  uiBar=function(){ var k=orSecDe(uiTabActual()); document.querySelectorAll("#bbar [data-b]").forEach(function(b){ b.classList.toggle("on", k===b.dataset.b); }); };
+
+  // ── 3. Mi objetivo: un solo lugar para la carrera y la meta de peso ──
+  window.orAbrirObjetivo=function(){
+    var c=D.cfg||{};
+    qaAbrir();
+    var opts=Object.keys(OR_DIST).map(function(d){ return '<option'+(d===(c.rd||"42K")?" selected":"")+'>'+d+'</option>'; }).join("");
+    document.getElementById("qa-sheet").innerHTML=
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><strong style="font-size:16px">🎯 Mi objetivo</strong><button class="link-btn" onclick="qaCerrar()">Cerrar</button></div>'+
+      '<p style="font-size:12px;color:#888;margin:0 0 8px">Se carga una sola vez. El plan, Progreso, Inicio y la mascota leen de acá.</p>'+
+      '<div class="fld"><label>Carrera</label><input type="text" id="or-rn" value="'+esc(c.rn||"")+'" placeholder="Mi carrera de octubre"></div>'+
+      '<div class="fr"><div class="fld"><label>Fecha</label><input type="date" id="or-rf" value="'+esc(c.rf||"")+'"></div><div class="fld"><label>Distancia</label><select id="or-rd">'+opts+'</select></div></div>'+
+      '<div class="fld"><label>Tiempo objetivo (h:mm:ss)</label><input type="text" id="or-ro" value="'+esc(c.ro||"")+'" placeholder="4:15:00"></div>'+
+      '<div class="fr"><div class="fld"><label>Peso meta (kg)</label><input type="number" step="0.1" id="or-pm" value="'+(c.pesoMeta||"")+'"></div><div class="fld"><label>Para cuándo</label><input type="date" id="or-pf" value="'+esc(c.fechaMeta||"")+'"></div></div>'+
+      '<button class="btn btn-p" style="width:100%;margin-top:8px" onclick="orGuardarObjetivo()">Guardar</button>';
+  };
+  window.orGuardarObjetivo=function(){
+    var ro=gv("or-ro").trim();
+    if(ro && !/^\d{1,2}:\d{2}(:\d{2})?$/.test(ro)){ uiToast("El tiempo va como 4:15:00"); return; }
+    D.cfg=Object.assign({},D.cfg,{rn:gv("or-rn").trim(), rf:gv("or-rf"), rd:gv("or-rd"), ro:ro, pesoMeta:parseFloat(gv("or-pm"))||D.cfg.pesoMeta||null, fechaMeta:gv("or-pf")||D.cfg.fechaMeta||""});
+    saveD(); qaCerrar();
+    try{ updHdr(); }catch(e){}
+    try{ rPerfil(); }catch(e){}
+    try{ var cur=uiTabActual(); if(cur==="inicio") rInicio(); else if(cur==="progreso") rProgreso(); }catch(e){}
+    uiToast("🎯 Objetivo guardado");
+  };
+  // el plan de carrera actualiza el objetivo
+  var _pcG=pcGuardar; pcGuardar=function(){
+    _pcG.apply(this,arguments);
+    var pc=D.cfg&&D.cfg.planCarrera; if(!pc||!pc.fecha) return;
+    D.cfg.rn=pc.nombre||D.cfg.rn; D.cfg.rf=pc.fecha; if(pc.objetivo) D.cfg.ro=pc.objetivo;
+    var d=(pc.distLabel||"").split(" ")[0]; if(OR_DIST[d]) D.cfg.rd=d;
+    saveD(); try{ updHdr(); }catch(e){}
+  };
+  // Progreso usa la distancia elegida y no inventa Chicago
+  var _rP=rProgreso; rProgreso=function(){
+    try{ _rP.apply(this,arguments); } finally { orProgresoHdr(); }
+  };
+  function orProgresoHdr(){
+    var c=D.cfg||{}, nm=document.getElementById("prog-race-name"), inf=document.getElementById("prog-race-info"), dl=document.getElementById("prog-days-left");
+    if(!c.rf){ if(nm) nm.textContent="Todavía no cargaste tu carrera"; if(inf) inf.innerHTML='<button class="btn btn-sm" onclick="orAbrirObjetivo()">🎯 Cargar mi objetivo</button>'; if(dl) dl.textContent="-"; return; }
+    if(inf) inf.textContent=fD(c.rf)+" · "+orDistLabel()+(c.ro?" · Objetivo: "+c.ro+" ("+orPace()+"/km)":"");
+  }
+
+  // ── 4. Misiones del día, racha y experiencia extra para la mascota ──
+  function orAguaMeta(d){ try{ return Math.round((curWeight()||70)*35/250)*250 + (exerciseKcal(d).kcal>0?500:0); }catch(e){ return 2500; } }
+  function orEntrenoDia(d){ var n=0; [D.runs,D.gym,D.bici,D.trekking].forEach(function(a){ (a||[]).forEach(function(x){ if(x.fecha===d) n++; }); }); return n; }
+  function orRacha(){ var r=0, d=tod(); if(!orEntrenoDia(d)) d=addDays(d,-1); while(orEntrenoDia(d)){ r++; d=addDays(d,-1); if(r>365) break; } return r; }
+  function orUltPeso(){ var u=null; (D.peso||[]).forEach(function(p){ if(!u||p.fecha>u.fecha) u=p; }); return u; }
+  function orMisiones(){
+    var d=tod(), plan=(D.plan||[]).filter(function(p){ return p.fecha===d; })[0];
+    var it=dayIntake(d), t=calcTargets(d).kcal, ag=it.agua||0, am=orAguaMeta(d), up=orUltPeso();
+    var pesoOk=!!(up && daysAgo(up.fecha)<=6);
+    return [
+      {k:"entreno", ic:"🏃", t:plan?"Hacer el entreno del plan":"Moverte hoy", s:plan?(plan.tipo||plan.nombre||"Entreno del plan")+(plan.dist?" · "+plan.dist+" km":""):"Una caminata también cuenta", ok:orEntrenoDia(d)>0, xp:"+XP", go:"qaAbrir()"},
+      {k:"comida", ic:"🍽", t:"Comer dentro de tu meta", s:it.n?Math.round(it.cal)+" de "+Math.round(t)+" kcal":"Cargá lo que vas comiendo", ok:it.n>0 && it.cal>=t*0.85 && it.cal<=t*1.08, xp:"+30 XP", go:"goTab('nutri')"},
+      {k:"agua", ic:"💧", t:"Tomar tu agua", s:orNum(ag/1000)+" de "+orNum(am/1000)+" L", ok:ag>=am, xp:"+10 XP", go:"qaAbrir();qaAgua()"},
+      {k:"peso", ic:"⚖️", t:pesoOk?"Peso de la semana":"Pesarte (toca esta semana)", s:up?"Último: "+orNum(up.val)+" kg el "+fD(up.fecha):"Una vez por semana, en ayunas", ok:pesoOk, xp:"+10 XP", go:"qaAbrir();qaPeso()"}
+    ];
+  }
+  window.orMisiones=orMisiones;
+  var _pS=petState; petState=function(){
+    var s=_pS.apply(this,arguments); if(!s) return s;
+    var p=D.cfg.pet||{}, desde=p.desde||tod(), extra=0, hoy=0;
+    for(var d=desde; d<=tod(); d=addDays(d,1)){ var ag=dayIntake(d).agua||0; if(ag && ag>=orAguaMeta(d)){ extra+=10; if(d===tod()) hoy+=10; } }
+    (D.peso||[]).forEach(function(x){ if(x.fecha>=desde){ extra+=10; if(x.fecha===tod()) hoy+=10; } });
+    var r=orRacha(); if(r>=7){ extra+=50*Math.floor(r/7); }
+    s.xp+=extra; s.xpToday+=hoy;
+    var st=0; PET_STAGES.forEach(function(x,i){ if(s.xp>=x.xp) st=i; });
+    s.stage=st+1; s.stageName=PET_STAGES[st].n; s.next=PET_STAGES[st+1]; s.prevXp=PET_STAGES[st].xp; s.racha=r;
+    return s;
+  };
+
+  function orTarjetas(){
+    var c=D.cfg||{}, ms=orMisiones(), ok=ms.filter(function(m){ return m.ok; }).length, r=orRacha(), h="";
+    h+='<div class="card or-card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:center"><div class="sttl" style="margin:0">Misiones de hoy</div><span class="badge b-pu">'+ok+' de '+ms.length+'</span></div>';
+    ms.forEach(function(m){
+      h+='<div class="or-mis'+(m.ok?' ok':'')+'" onclick="'+m.go+'"><span class="or-ck">'+(m.ok?'✓':'')+'</span><div style="flex:1"><strong>'+m.ic+' '+esc(m.t)+'</strong><small>'+esc(m.s)+'</small></div><span class="or-xp">'+m.xp+'</span></div>';
+    });
+    h+='<div style="font-size:13px;color:#666;margin-top:8px">🔥 Racha: <strong style="color:inherit">'+r+' '+(r===1?'día':'días')+'</strong> seguidos entrenando'+(r>=7?' · bonus de racha activo':'')+'</div></div>';
+    // Mi objetivo
+    h+='<div class="card or-goal">';
+    if(c.rf){
+      var dias=Math.ceil((new Date(c.rf+"T12:00:00")-new Date())/86400000);
+      h+='<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div class="or-gt">Mi objetivo</div><strong style="font-size:17px">'+esc(c.rn||"Mi carrera")+'</strong><div class="or-gs">'+fD(c.rf)+' · '+orDistLabel()+(c.ro?' · '+esc(c.ro)+' ('+orPace()+'/km)':'')+'</div></div><div style="text-align:right"><div style="font-size:34px;font-weight:800;color:#EF9F27;line-height:1">'+Math.max(0,dias)+'</div><div class="or-gs">días</div></div></div>';
+    } else {
+      h+='<div class="or-gt">Mi objetivo</div><strong style="font-size:16px">Cargá tu carrera de octubre</strong><div class="or-gs">Con la fecha y la distancia se ordenan el plan, Progreso y la cuenta regresiva.</div>';
+    }
+    var ps=(D.peso||[]).slice().sort(function(a,b){ return a.fecha<b.fecha?-1:1; });
+    if(ps.length && c.pesoMeta){
+      var f=ps[0].val, w=ps[ps.length-1].val, tot=f-c.pesoMeta, pc=tot>0?Math.max(0,Math.min(100,(f-w)/tot*100)):0;
+      h+='<div style="display:flex;justify-content:space-between;margin-top:12px" class="or-gs"><span>Peso '+orNum(w)+' kg → meta '+orNum(c.pesoMeta)+' kg</span><span>'+(f>w?'−'+orNum(f-w)+' kg':'')+'</span></div><div class="or-bar"><i style="width:'+pc+'%"></i></div>';
+    }
+    h+='<button class="btn btn-sm" style="margin-top:12px;background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.25)" onclick="orAbrirObjetivo()">'+(c.rf?'Editar objetivo':'Cargar objetivo')+'</button></div>';
+    return h;
+  }
+  var _rI5=rInicio; rInicio=function(){
+    _rI5.apply(this,arguments);
+    var el=document.getElementById("inicio-body"); if(!el) return;
+    var old=document.getElementById("or-inicio"); if(old) old.remove();
+    var box=document.createElement("div"); box.id="or-inicio"; box.innerHTML=orTarjetas();
+    var bars=el.querySelector(".ini-bars");
+    if(bars && bars.nextSibling) el.insertBefore(box, bars.nextSibling); else el.appendChild(box);
+    orFestejo();
+  };
+  // al cargar agua o peso desde el +, refrescar Inicio
+  ["addAgua","addPeso","qaPesoOk"].forEach(function(n){ var f=window[n]; if(typeof f!=="function") return; window[n]=function(){ var r=f.apply(this,arguments); try{ if(uiTabActual()==="inicio") rInicio(); }catch(e){} return r; }; });
+
+  // ── 5. Festejo cuando la mascota sube de nivel ──
+  function orFestejo(){
+    var s=petState(); if(!s) return;
+    var key="mt_pet_stage_"+(window.CUID||CU), prev=0;
+    try{ prev=parseInt(localStorage.getItem(key))||0; localStorage.setItem(key,String(s.stage)); }catch(e){ return; }
+    if(!prev || s.stage<=prev) return;
+    var ov=document.createElement("div"); ov.className="or-fest"; ov.setAttribute("role","dialog");
+    ov.innerHTML='<div class="or-fest-in"><div style="font-size:13px;font-weight:700;color:#7F77DD">¡Subió de nivel!</div><div style="width:200px;height:200px;margin:6px auto">'+drawPet(s.kind,Object.assign({},s,{mood:"feliz"}))+'</div><div style="font-size:22px;font-weight:800">'+esc(s.nombre)+' ahora es '+esc(s.stageName)+'</div><p style="font-size:14px;color:#666;margin:6px 0 14px">Todo lo que entrenaste, comiste y dormiste lo hizo crecer.</p><button class="btn btn-p" style="width:100%">¡Vamos!</button></div>';
+    ov.onclick=function(){ ov.remove(); };
+    document.body.appendChild(ov);
+  }
+
+  // ── 6. Medallas en la pantalla de la mascota ──
+  function orMedallas(){
+    var runs=D.runs||[], gym=D.gym||[], sl=(D.sleep||[]), c=D.cfg||{};
+    var ps=(D.peso||[]).slice().sort(function(a,b){ return a.fecha<b.fecha?-1:1; });
+    var bajo=ps.length?ps[0].val-ps[ps.length-1].val:0;
+    var dorm=sl.filter(function(s){ return inLast(s.fecha,7) && (s.hrs||0)>=7; }).length>=7;
+    var carrera=c.rf && runs.some(function(r){ return r.fecha===c.rf; });
+    var ms=[["🏃","Primer long run",runs.some(function(r){ return r.tipo==="Long run"||(r.dist||0)>=15; })],["🔥","Racha de 7 días",orRacha()>=7],["⚖️","5 kg menos",bajo>=5],["💪","10 gimnasios",gym.length>=10],["🌙","Una semana durmiendo 7 h",dorm],["🏁","Día de la carrera",!!carrera]];
+    return '<div class="card"><div class="sttl">🏅 Medallas</div><div class="or-med">'+ms.map(function(m){ return '<div class="'+(m[2]?'':'no')+'"><span>'+m[0]+'</span>'+m[1]+'</div>'; }).join("")+'</div></div>';
+  }
+  var _rM5=rMascota; rMascota=function(){
+    _rM5.apply(this,arguments);
+    var el=document.getElementById("pet-main"); if(!el || !petState()) return;
+    var old=document.getElementById("or-med"); if(old) old.remove();
+    var box=document.createElement("div"); box.id="or-med"; box.innerHTML=orMedallas();
+    el.parentNode.insertBefore(box, el.nextSibling);
+  };
+
+  // ── 7. Strava: la etiqueta en cada entreno que vino de ahí ──
+  var _rR5=rRuns; rRuns=function(){
+    _rR5.apply(this,arguments);
+    try{ document.querySelectorAll("#runs-list .en-it").forEach(function(b){
+      var m=(b.getAttribute("onclick")||"").match(/enAbrir\('(\w+)',(\d+)\)/); if(!m) return;
+      var e=enBuscar(m[1],Number(m[2])); if(!e||!e.x.stravaId||b.querySelector(".or-stv")) return;
+      var tag=document.createElement("span"); tag.className="or-stv"; tag.textContent="Strava"; var lastEl=b.lastElementChild; if(lastEl && lastEl.previousElementSibling) b.insertBefore(tag,lastEl); else b.appendChild(tag);
+    }); }catch(e){}
+  };
+
+  // estilos
+  var st=document.createElement("style");
+  st.textContent=
+    ".or-sub{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 12px;padding:2px 0}"+
+    ".or-sub button{flex:none;border:1px solid #e5e5e0;background:#fff;border-radius:99px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;min-height:38px;color:#1a1a1a}"+
+    ".or-sub button.on{background:#1a1a1a;color:#fff;border-color:#1a1a1a}"+
+    ".or-mis{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #f0ede8;cursor:pointer}"+
+    ".or-mis:first-of-type{border-top:0}.or-mis strong{display:block;font-size:14px}.or-mis small{display:block;font-size:12px;color:#888}"+
+    ".or-ck{width:28px;height:28px;border-radius:50%;border:2px solid #ddd;display:grid;place-items:center;flex:none;color:#fff;font-weight:800;font-size:14px}"+
+    ".or-mis.ok .or-ck{background:#1D9E75;border-color:#1D9E75}.or-mis.ok strong{text-decoration:line-through;color:#999}"+
+    ".or-stv{font-size:11px;font-weight:800;color:#B83A00;background:#FFE7DC;border-radius:99px;padding:2px 8px;flex:none}"+
+    ".or-xp{font-size:12px;font-weight:800;color:#7F77DD;white-space:nowrap}"+
+    ".or-goal{background:#1a1a1a!important;color:#fff;border:0!important}.or-gt{font-size:12px;font-weight:700;color:rgba(255,255,255,.55);margin-bottom:4px}.or-gs{font-size:13px;color:rgba(255,255,255,.65)}"+
+    ".or-bar{height:8px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden;margin-top:6px}.or-bar i{display:block;height:100%;background:#1D9E75;border-radius:99px}"+
+    ".or-med{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.or-med div{text-align:center;background:#f5f5f0;border-radius:12px;padding:10px 4px;font-size:12px;font-weight:600}.or-med div span{display:block;font-size:24px}.or-med div.no{opacity:.4}"+
+    ".or-fest{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}.or-fest-in{background:#fff;color:#1a1a1a;border-radius:22px;padding:22px;max-width:340px;width:100%;text-align:center}"+
+    "@media (prefers-color-scheme:dark){.or-sub button{background:#1c1c1e;color:#e8e8e8;border-color:#2c2c2e}.or-sub button.on{background:#e8e8e8;color:#111}.or-mis{border-color:#2c2c2e}.or-med div{background:#26262a}.or-fest-in{background:#1c1c1e;color:#e8e8e8}}";
+  document.head.appendChild(st);
+
+  try{ buildDrawer(); }catch(e){}
+})();
+</script>
 </body>
 </html>
