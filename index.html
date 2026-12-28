@@ -8898,7 +8898,16 @@ rRuns=function(){
   // ── 4. Misiones del día, racha y experiencia extra para la mascota ──
   function orAguaMeta(d){ try{ return Math.round((curWeight()||70)*35/250)*250 + (exerciseKcal(d).kcal>0?500:0); }catch(e){ return 2500; } }
   function orEntrenoDia(d){ var n=0; [D.runs,D.gym,D.bici,D.trekking].forEach(function(a){ (a||[]).forEach(function(x){ if(x.fecha===d) n++; }); }); return n; }
-  function orRacha(){ var r=0, d=tod(); if(!orEntrenoDia(d)) d=addDays(d,-1); while(orEntrenoDia(d)){ r++; d=addDays(d,-1); if(r>365) break; } return r; }
+  // un día cuenta si entrenaste, o si era descanso según tu plan (la semana tiene plan y ese día no tenía entreno)
+  function orDescansoPlan(d){
+    var lun=addDays(d,-((new Date(d+"T12:00:00").getDay()+6)%7)), dom=addDays(lun,6);
+    var sem=(D.plan||[]).filter(function(p){ return p.fecha>=lun && p.fecha<=dom; });
+    if(!sem.length) return false;
+    return !sem.some(function(p){ return p.fecha===d && p.tipo!=="Descanso" && p.tipo!=="Descanso activo"; });
+  }
+  function orCuenta(d){ return orEntrenoDia(d)>0 || orDescansoPlan(d); }
+  function orRacha(){ var r=0, ent=0, d=tod(); if(!orEntrenoDia(d)) d=addDays(d,-1); while(orCuenta(d)){ r++; if(orEntrenoDia(d)) ent++; d=addDays(d,-1); if(r>365) break; } return ent?r:0; }
+  window.orRacha=orRacha; window.orEntrenoDia=orEntrenoDia;
   function orUltPeso(){ var u=null; (D.peso||[]).forEach(function(p){ if(!u||p.fecha>u.fecha) u=p; }); return u; }
   function orMisiones(){
     var d=tod(), plan=(D.plan||[]).filter(function(p){ return p.fecha===d; })[0];
@@ -8930,7 +8939,7 @@ rRuns=function(){
     ms.forEach(function(m){
       h+='<div class="or-mis'+(m.ok?' ok':'')+'" onclick="'+m.go+'"><span class="or-ck">'+(m.ok?'✓':'')+'</span><div style="flex:1"><strong>'+m.ic+' '+esc(m.t)+'</strong><small>'+esc(m.s)+'</small></div><span class="or-xp">'+m.xp+'</span></div>';
     });
-    h+='<div style="font-size:13px;color:#666;margin-top:8px">🔥 Racha: <strong style="color:inherit">'+r+' '+(r===1?'día':'días')+'</strong> seguidos entrenando'+(r>=7?' · bonus de racha activo':'')+'</div></div>';
+    h+='<div style="font-size:13px;color:#666;margin-top:8px">🔥 Racha: <strong style="color:inherit">'+r+' '+(r===1?'día':'días')+'</strong> seguidos'+(r>=7?' · bonus de racha activo':'')+'<div style="font-size:11px;color:#aaa">Los descansos de tu plan no cortan la racha.</div>'+'</div></div>';
     // Mi objetivo
     h+='<div class="card or-goal">';
     if(c.rf){
@@ -9170,6 +9179,178 @@ rRuns=function(){
     "@media (prefers-color-scheme:dark){.cd-it{border-color:#2c2c2e}.cd-q{background:#26262a;border-color:#2c2c2e}}";
   document.head.appendChild(st);
   try{ buildDrawer(); }catch(e){}
+})();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// PANCHO MEJORADO: camino a la carrera, ropa que se gana,
+// desafío semanal, reacciona a la comida y avisos con su voz.
+// ═══════════════════════════════════════════════════════════
+(function(){
+  function pmNum(v){ return String(Math.round(v*10)/10).replace(".",","); }
+  function pmRunKm(desde,hasta){ return (D.runs||[]).filter(function(r){ return (!desde||r.fecha>=desde)&&(!hasta||r.fecha<=hasta)&&r.fecha<=tod(); }).reduce(function(a,r){ return a+(parseFloat(r.dist)||0); },0); }
+  function pmEntrenos(desde,hasta){ var n=0; [D.runs,D.gym,D.bici,D.trekking].forEach(function(a){ (a||[]).forEach(function(x){ if(x.fecha>=desde&&x.fecha<=hasta&&x.fecha<=tod()) n++; }); }); return n; }
+
+  // ── 1. Camino a la carrera ──
+  function pmCamino(){
+    var pc=D.cfg&&D.cfg.planCarrera; if(!pc||!pc.fecha||!(pc.semanas||[]).length) return null;
+    var ini=pc.semanas[0].inicio, plan=(D.plan||[]).filter(function(p){ return p.origen==="carrera" && p.fecha>=ini && p.fecha<=pc.fecha; }).sort(function(a,b){ return a.fecha<b.fecha?-1:1; });
+    var total=plan.reduce(function(a,p){ return a+(parseFloat(p.dist)||0); },0); if(!total) return null;
+    var hecho=Math.min(total,pmRunKm(ini,pc.fecha));
+    var fases=[]; pc.semanas.forEach(function(s){ var f=s.fase||"Fase"; if(!fases.length||fases[fases.length-1].n!==f) fases.push({n:f,ini:s.inicio}); });
+    fases.forEach(function(f){ f.km=plan.filter(function(p){ return p.fecha<f.ini; }).reduce(function(a,p){ return a+(parseFloat(p.dist)||0); },0); f.pos=f.km/total; f.ok=hecho>=f.km && tod()>=f.ini; });
+    return {pc:pc,total:total,hecho:hecho,fases:fases,llegada:pc.fecha};
+  }
+  function pmCaminoHTML(){
+    var c=pmCamino();
+    var h='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="sttl" style="margin:0">🗺 El camino a tu carrera</div>';
+    if(!c) return h+'</div><div style="font-size:13px;color:#666;margin-top:6px">Armá tu plan de carrera en Entreno → Semana y Pancho va a avanzar con los kilómetros del plan.</div><button class="btn btn-sm" style="margin-top:8px" onclick="goTab(\'plan\')">Ir al plan</button></div>';
+    h+='<span class="badge b-pu">Km '+Math.round(c.hecho)+' de '+Math.round(c.total)+'</span></div>';
+    var pts=[[30,270],[120,262],[230,240],[290,190],[230,150],[110,140],[50,100],[120,60],[250,40]], d="M"+pts.map(function(p){ return p.join(" "); }).join(" L");
+    var col=["#378ADD","#1D9E75","#EF9F27","#D85A30","#7F77DD","#1a1a1a"];
+    var svg='<svg viewBox="0 0 320 300" width="100%" style="max-width:420px;display:block;margin:6px auto 0" role="img" aria-label="Camino a la carrera"><path id="pm-path" d="'+d+'" fill="none" stroke="#e7e5df" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="'+d+'" fill="none" stroke="#1D9E75" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" pathLength="100" stroke-dasharray="'+(c.hecho/c.total*100).toFixed(1)+' 1000"/><g id="pm-marks"></g><g id="pm-pet"></g></svg>';
+    h+=svg;
+    var prox=null; c.fases.forEach(function(f){ if(!prox && !f.ok) prox=f; });
+    var dias=Math.ceil((new Date(c.llegada+"T12:00:00")-new Date())/86400000);
+    h+='<div style="font-size:13px;color:#666;margin-top:4px">Cada kilómetro corrido desde el '+fD(c.pc.semanas[0].inicio)+' mueve a Pancho. Faltan '+Math.max(0,dias)+' días.</div>';
+    if(prox) h+='<div style="font-size:13px;margin-top:8px">🎯 Próximo hito: <strong>'+esc(prox.n)+'</strong>, el '+fD(prox.ini)+' · premio 100 XP'+(c.fases.indexOf(prox)===1?' y la vincha verde':'')+'</div>';
+    return h+'</div>';
+  }
+  function pmCaminoDibujar(){
+    var c=pmCamino(), p=document.getElementById("pm-path"); if(!c||!p) return;
+    var L=p.getTotalLength(), col=["#378ADD","#1D9E75","#EF9F27","#D85A30","#7F77DD"], m="";
+    c.fases.forEach(function(f,i){ var q=p.getPointAtLength(L*f.pos); m+='<circle cx="'+q.x+'" cy="'+q.y+'" r="9" fill="'+col[i%col.length]+'"/><text x="'+q.x+'" y="'+(q.y+(i%2?-15:26))+'" text-anchor="middle" font-size="12" font-weight="700" fill="#666">'+esc(f.n)+'</text>'; });
+    var e=p.getPointAtLength(L); m+='<text x="'+e.x+'" y="'+(e.y-14)+'" text-anchor="middle" font-size="16">🏁</text>';
+    document.getElementById("pm-marks").innerHTML=m;
+    var s=petState(), q=p.getPointAtLength(L*Math.min(1,c.hecho/c.total));
+    if(s){ var svg=drawPet(s.kind,s).replace(/^<svg[^>]*>/,"").replace(/<\/svg>$/,""); document.getElementById("pm-pet").innerHTML='<g transform="translate('+(q.x-48)+' '+(q.y-90)+') scale(.48)">'+svg+'</g>'; }
+  }
+
+  // ── 2. Ropa que se gana ──
+  var PM_ROPA=[
+    {k:"gorra",ic:"🧢",n:"Gorra",cond:"8 entrenos",ok:function(){ return pmEntrenos("0000",tod())>=8; }},
+    {k:"remera",ic:"👕",n:"Remera de la carrera",cond:"5 kg menos",ok:function(){ var ps=(D.peso||[]).slice().sort(function(a,b){ return a.fecha<b.fecha?-1:1; }); return ps.length>1 && ps[0].val-ps[ps.length-1].val>=5; }},
+    {k:"lentes",ic:"🕶",n:"Lentes de sol",cond:"100 km corriendo",ok:function(){ return pmRunKm()>=100; }},
+    {k:"vincha",ic:"🎽",n:"Vincha verde",cond:"Primer hito del camino",ok:function(){ var c=pmCamino(); return !!(c && c.fases[1] && c.fases[1].ok); }},
+    {k:"zapas",ic:"👟",n:"Zapatillas doradas",cond:"Racha de 30 días",ok:function(){ return (window.orRacha?orRacha():0)>=30; }},
+    {k:"corona",ic:"👑",n:"Corona",cond:"Día de la carrera",ok:function(){ var f=(D.cfg||{}).rf; return !!(f && (D.runs||[]).some(function(r){ return r.fecha===f; })); }}
+  ];
+  var PM_OFF={pancho:{top:0,ojo:0,tor:0,pies:[[82,182],[118,182]]},tita:{top:-2,ojo:-2,tor:-6,pies:[[84,188],[116,188]]},brasa:{top:0,ojo:-2,tor:0,pies:[[82,182],[118,182]]},kilo:{top:2,ojo:-7,tor:-8,pies:[[86,184],[114,184]]},matecito:{top:46,ojo:48,tor:null,pies:[[84,184],[116,184]]}};
+  function pmRopaSVG(kind,r){
+    var o=PM_OFF[kind]||PM_OFF.pancho, s="";
+    if(r.indexOf("remera")>=0 && o.tor!==null) s+='<g transform="translate(0 '+o.tor+')"><path d="M66 118 L134 118 L142 140 L130 144 L128 176 L72 176 L70 144 L58 140 Z" fill="#EF9F27" opacity=".95"/><rect x="84" y="134" width="32" height="20" rx="3" fill="#fff"/><text x="100" y="149" text-anchor="middle" font-size="12" font-weight="800" fill="#1a1a1a">'+esc(((D.cfg||{}).rd||"42K").replace(/K$/,""))+'</text></g>';
+    if(r.indexOf("zapas")>=0) s+=o.pies.map(function(f){ return '<ellipse cx="'+f[0]+'" cy="'+f[1]+'" rx="14" ry="7.5" fill="#FAC775" stroke="#BA7517" stroke-width="1.5"/>'; }).join("");
+    if(r.indexOf("vincha")>=0) s+='<g transform="translate(0 '+o.top+')"><rect x="62" y="62" width="76" height="7" rx="3" fill="#1D9E75"/></g>';
+    if(r.indexOf("lentes")>=0) s+='<g transform="translate(0 '+o.ojo+')"><rect x="74" y="72" width="22" height="14" rx="5" fill="#1a1a1a"/><rect x="104" y="72" width="22" height="14" rx="5" fill="#1a1a1a"/><rect x="96" y="76" width="8" height="3" fill="#1a1a1a"/></g>';
+    if(r.indexOf("gorra")>=0 && r.indexOf("corona")<0) s+='<g transform="translate(0 '+o.top+')"><path d="M60 58 Q100 18 140 58 Z" fill="#378ADD"/><rect x="56" y="54" width="88" height="8" rx="4" fill="#185FA5"/><path d="M128 58 q22 0 30 8 l-28 2 z" fill="#185FA5"/></g>';
+    if(r.indexOf("corona")>=0) s+='<g transform="translate(0 '+o.top+')"><path d="M74 54 l4 -18 l9 10 l13 -16 l13 16 l9 -10 l4 18 z" fill="#FAC775" stroke="#BA7517" stroke-width="1.5"/></g>';
+    return s;
+  }
+  var _dp=drawPet; drawPet=function(kind,o){
+    var s=_dp.apply(this,arguments);
+    var r=(o&&o.ropa)||(o&&o.nombre&&D.cfg&&D.cfg.pet&&D.cfg.pet.ropa)||null;
+    if(!r||!r.length) return s;
+    r=r.filter(function(k){ var it=PM_ROPA.filter(function(x){ return x.k===k; })[0]; return it && (o.ropa || it.ok()); });
+    return r.length ? s.replace("</g></g>", pmRopaSVG(kind,r)+"</g></g>") : s;
+  };
+  window.pmPoner=function(k){
+    var it=PM_ROPA.filter(function(x){ return x.k===k; })[0]; if(!it) return;
+    if(!it.ok()){ uiToast("Todavía no la ganaste: "+it.cond); return; }
+    var p=D.cfg.pet; if(!p) return; p.ropa=Array.isArray(p.ropa)?p.ropa:[];
+    if(p.ropa.indexOf(k)>=0) p.ropa=p.ropa.filter(function(x){ return x!==k; }); else p.ropa.push(k);
+    saveD(); rMascota();
+  };
+  function pmRopaHTML(){
+    var puesta=(D.cfg.pet&&D.cfg.pet.ropa)||[];
+    var h='<div class="card"><div class="sttl">👕 La ropa de '+esc((petState()||{}).nombre||"tu mascota")+'</div><div class="or-med">';
+    PM_ROPA.forEach(function(it){ var ok=it.ok(), on=puesta.indexOf(it.k)>=0&&ok;
+      h+='<button onclick="pmPoner(\''+it.k+'\')" class="'+(ok?'':'no')+'" style="font:inherit;color:inherit;cursor:pointer;border:'+(on?'2px solid #7F77DD':'0')+';background:#f5f5f0;border-radius:12px;padding:10px 4px;font-size:12px;font-weight:600"><span style="display:block;font-size:24px">'+it.ic+'</span>'+it.n+'<br><small style="font-weight:400;color:#888">'+(ok?(on?'Puesta':'Ganada'):it.cond)+'</small></button>'; });
+    return h+'</div><div style="font-size:12px;color:#888;margin-top:8px">Tocá una prenda ganada para ponérsela o sacársela.</div></div>';
+  }
+
+  // ── 3. Desafío de la semana ──
+  function pmLunes(d){ return addDays(d,-((new Date(d+"T12:00:00").getDay()+6)%7)); }
+  function pmDiasOk(a,b){ var n=0; for(var d=a; d<=b && d<=tod(); d=addDays(d,1)){ var it=dayIntake(d), t=calcTargets(d).kcal; if(it.n && it.cal>=t*0.85 && it.cal<=t*1.08) n++; } return n; }
+  function pmVerde(a,b){ return (D.nutri||[]).filter(function(n){ return n.fecha>=a && n.fecha<=b && NXS_VERDE.test(" "+normName(n.desc||"")); }).length; }
+  function pmAguaDias(a,b){ var n=0; for(var d=a; d<=b && d<=tod(); d=addDays(d,1)){ var ag=dayIntake(d).agua||0, m=Math.round((curWeight()||70)*35/250)*250; if(ag && ag>=m) n++; } return n; }
+  var PM_RETOS=[
+    {t:"3 entrenos y 5 días en tu meta de comida", m:function(a,b){ return [["🏃 Entrenos",pmEntrenos(a,b),3],["🍽 Días en meta",pmDiasOk(a,b),5]]; }},
+    {t:"Un long run y 4 días en tu meta de comida", m:function(a,b){ return [["🏃 Long run",(D.runs||[]).filter(function(r){ return r.fecha>=a&&r.fecha<=b&&(r.tipo==="Long run"||(r.dist||0)>=12); }).length,1],["🍽 Días en meta",pmDiasOk(a,b),4]]; }},
+    {t:"4 entrenos y fruta o verdura 10 veces", m:function(a,b){ return [["🏃 Entrenos",pmEntrenos(a,b),4],["🥦 Fruta y verdura",pmVerde(a,b),10]]; }},
+    {t:"3 entrenos, pesarte y 5 días con tu agua", m:function(a,b){ return [["🏃 Entrenos",pmEntrenos(a,b),3],["⚖️ Pesarte",(D.peso||[]).filter(function(p){ return p.fecha>=a&&p.fecha<=b; }).length?1:0,1],["💧 Días con tu agua",pmAguaDias(a,b),5]]; }}
+  ];
+  function pmReto(lunes){ var n=Math.round((new Date(lunes+"T12:00:00")-new Date("2026-01-05T12:00:00"))/604800000); var r=PM_RETOS[((n%PM_RETOS.length)+PM_RETOS.length)%PM_RETOS.length]; var b=addDays(lunes,6), m=r.m(lunes,b); return {t:r.t,m:m,ok:m.every(function(x){ return x[1]>=x[2]; }),fin:b}; }
+  window.pmReto=pmReto;
+  function pmRetoHTML(compacto){
+    var r=pmReto(pmLunes(tod()));
+    var h='<div class="card or-goal"><div class="or-gt">Desafío de la semana</div><strong style="font-size:16px">'+esc(r.t)+'</strong><div class="or-gs" style="margin-top:2px">'+(r.ok?'¡Cumplido! Ganaste 150 XP 🎉':'Termina el domingo '+fD(r.fin).slice(0,5)+' · premio 150 XP')+'</div>';
+    r.m.forEach(function(x){ var pc=Math.min(100,Math.round(x[1]/x[2]*100)); h+='<div style="display:flex;justify-content:space-between;margin-top:10px" class="or-gs"><span>'+x[0]+'</span><span>'+Math.min(x[1],x[2])+' de '+x[2]+'</span></div><div class="or-bar"><i style="width:'+pc+'%;background:'+(pc>=100?'#1D9E75':'#378ADD')+'"></i></div>'; });
+    return h+'</div>';
+  }
+
+  // experiencia extra: desafíos cumplidos e hitos del camino
+  var _pS2=petState; petState=function(){
+    var s=_pS2.apply(this,arguments); if(!s) return s;
+    var desde=(D.cfg.pet&&D.cfg.pet.desde)||tod(), extra=0;
+    for(var l=pmLunes(desde); l<=tod(); l=addDays(l,7)){ try{ if(pmReto(l).ok) extra+=150; }catch(e){} }
+    try{ var c=pmCamino(); if(c) c.fases.forEach(function(f,i){ if(i>0 && f.ok) extra+=100; }); }catch(e){}
+    if(extra){ s.xp+=extra; var st=0; PET_STAGES.forEach(function(x,i){ if(s.xp>=x.xp) st=i; }); s.stage=st+1; s.stageName=PET_STAGES[st].n; s.next=PET_STAGES[st+1]; s.prevXp=PET_STAGES[st].xp; }
+    return s;
+  };
+
+  // pantallas
+  var _rM6=rMascota; rMascota=function(){
+    _rM6.apply(this,arguments);
+    var el=document.getElementById("pet-main"); if(!el||!petState()) return;
+    var old=document.getElementById("pm-extra"); if(old) old.remove();
+    var box=document.createElement("div"); box.id="pm-extra"; box.innerHTML=pmCaminoHTML()+pmRetoHTML()+pmRopaHTML();
+    var med=document.getElementById("or-med"); (med||el).parentNode.insertBefore(box,(med||el).nextSibling);
+    try{ pmCaminoDibujar(); }catch(e){ console.warn("camino",e); }
+  };
+  var _rI6=rInicio; rInicio=function(){
+    _rI6.apply(this,arguments);
+    var box=document.getElementById("or-inicio"); if(!box||!petState()) return;
+    var old=document.getElementById("pm-reto-ini"); if(old) old.remove();
+    var d=document.createElement("div"); d.id="pm-reto-ini"; d.innerHTML=pmRetoHTML(true);
+    var first=box.querySelector(".or-card"); if(first&&first.nextSibling) box.insertBefore(d,first.nextSibling); else box.appendChild(d);
+  };
+
+  // ── 4. La mascota come con vos ──
+  function pmCome(){
+    var n=(D.nutri||[])[0]; if(!n||n.fecha!==tod()||nxEsAgua(n)||!(n.cal>0)) return;
+    var s=petState(); if(!s) return;
+    var it=dayIntake(tod()), t=calcTargets(tod()).kcal, man=planOn(addDays(tod(),1))[0];
+    var verde=NXS_VERDE.test(" "+normName(n.desc||"")), carga=n.carb&&n.cal&&(n.carb*4/n.cal)>0.45;
+    var msg = it.cal>t*1.08 ? "Hoy nos pasamos un poco, no pasa nada. Mañana seguimos 💪"
+      : verde ? "¡Qué rico! Fruta o verdura, me encanta 🥦"
+      : (/Pre|Post/.test(n.tipo||"")) ? "Buena carga para el entreno ⚡"
+      : (man && (man.tipo==="Long run"||(man.dist||0)>=12) && carga) ? "Buena carga para el long run de mañana 🍝"
+      : "¡Anotado! Seguimos sumando 🍽";
+    var old=document.getElementById("pm-come"); if(old) old.remove();
+    var el=document.createElement("div"); el.id="pm-come"; el.setAttribute("role","status");
+    el.innerHTML='<div style="width:64px;height:64px;flex:none;position:relative">'+drawPet(s.kind,Object.assign({},s,{mood:it.cal>t*1.08?"normal":"feliz"}))+'<span style="position:absolute;right:-6px;bottom:0;font-size:22px">'+(verde?"🥗":"🍽")+'</span></div><div style="font-size:14px"><strong>'+esc(s.nombre)+'</strong><br>'+esc(msg)+'</div>';
+    el.onclick=function(){ el.remove(); };
+    document.body.appendChild(el);
+    setTimeout(function(){ if(el.parentNode) el.remove(); },4000);
+  }
+  window.pmCome=pmCome;
+  ["nxAgregar","addNutri","quickAddFood","comiEsto","cdRepetir"].forEach(function(nm){ var f=window[nm]; if(typeof f!=="function") return; window[nm]=function(){ var antes=(D.nutri||[]).length; var r=f.apply(this,arguments); try{ if((D.nutri||[]).length>antes) pmCome(); }catch(e){} return r; }; });
+
+  // ── 6. Avisos con la voz de la mascota (los textos los arma el servidor) ──
+  var _avA=avAgenda; avAgenda=function(){
+    var ag=_avA.apply(this,arguments), p=D.cfg&&D.cfg.pet;
+    if(!p||!p.tipo) return ag;
+    var nm=p.nombre||(PETS[p.tipo]&&PETS[p.tipo].nombre)||"Tu mascota", ic=(PETS[p.tipo]&&PETS[p.tipo].emoji)||"🐾";
+    for(var i=0;i<7;i++){ var d=addDays(tod(),i); ag[d]=ag[d]||{}; ag[d].mascota=nm; ag[d].mascotaIc=ic; var pl=planOn(d)[0]; if(pl&&!ag[d].entrenoTipo) ag[d].entrenoTipo=pl.tipo||""; if(pl&&pl.dist) ag[d].entrenoKm=pl.dist; }
+    return ag;
+  };
+
+  var st=document.createElement("style");
+  st.textContent=".or-med button.no{opacity:.45}"+"#pm-come{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:1200;background:#fff;color:#1a1a1a;border:1px solid #e5e5e0;border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px 14px 8px 8px;display:flex;gap:10px;align-items:center;max-width:min(92vw,380px);cursor:pointer}"+
+    "#pm-come svg{width:100%;height:100%}@media (prefers-color-scheme:dark){#pm-come{background:#1c1c1e;color:#e8e8e8;border-color:#2c2c2e}}";
+  document.head.appendChild(st);
 })();
 </script>
 </body>
