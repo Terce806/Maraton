@@ -8810,7 +8810,7 @@ rRuns=function(){
   // ── 2. Secciones: Hoy, Comida, Entreno, Progreso y Más ──
   var OR_SEC={
     hoy:{t:"Hoy", ids:[["inicio","Inicio"],["mascota","Mascota"]]},
-    comida:{t:"Comida", ids:[["nutri","Hoy"],["peso","Peso"],["cocina","Cocina"]]},
+    comida:{t:"Comida", ids:[["nutri","Hoy"],["comsem","Semana"],["comres","Resumen"],["peso","Peso"],["cocina","Cocina"]]},
     entreno:{t:"Entreno", ids:[["plan","Semana"],["runs","Registro"],["cal","Calendario"],["carreras","Carreras"]], tambien:["gym","bici","trekking","shoes","bikes"]},
     progreso:{t:"Progreso", ids:[["progreso","Progreso"],["dash","Dashboard"]]}
   };
@@ -8818,7 +8818,7 @@ rRuns=function(){
   window.orSecDe=orSecDe;
   MENU_GROUPS=[
     {t:"Hoy", ids:["inicio","mascota"]},
-    {t:"Comida", ids:["nutri","peso","cocina"]},
+    {t:"Comida", ids:["nutri","comsem","comres","peso","cocina"]},
     {t:"Entreno", ids:["plan","runs","gym","bici","trekking","cal","carreras","shoes","bikes"]},
     {t:"Progreso", ids:["progreso","dash"]},
     {t:"Más", ids:["sleep","comp","perfil"]}
@@ -9018,6 +9018,157 @@ rRuns=function(){
     "@media (prefers-color-scheme:dark){.or-sub button{background:#1c1c1e;color:#e8e8e8;border-color:#2c2c2e}.or-sub button.on{background:#e8e8e8;color:#111}.or-mis{border-color:#2c2c2e}.or-med div{background:#26262a}.or-fest-in{background:#1c1c1e;color:#e8e8e8}}";
   document.head.appendChild(st);
 
+  try{ buildDrawer(); }catch(e){}
+})();
+</script>
+<script>
+"use strict";
+// ═══════════════════════════════════════════════════════════
+// COMIDA ORDENADA: el día en orden, el plato del día, la semana
+// planificada, el resumen semanal con peso y la carga en un toque.
+// Los horarios salen de los avisos de comidas que ya tenés.
+// ═══════════════════════════════════════════════════════════
+(function(){
+  function cdNum(v){ return String(Math.round(v*10)/10).replace(".",","); }
+  function cdMil(v){ return Math.round(v).toLocaleString("es-AR"); }
+  function cdSlots(){
+    var n=parseInt((D.cfg||{}).comidasDia)||4, hs={};
+    try{ hs=avPrefs().comidas.horas||{}; }catch(e){}
+    var s=[["Desayuno",hs.Desayuno||"08:00"],["Almuerzo",hs.Almuerzo||"13:00"],["Merienda",hs.Merienda||"17:00"],["Cena",hs.Cena||"21:00"]];
+    if(n<=3) s=s.filter(function(x){ return x[0]!=="Merienda"; });
+    if(n>=5) s.splice(1,0,["Snack","10:30"]);
+    return s;
+  }
+  function cdNom(t){ return t==="Snack"?"Colación":t; }
+  function cdDelDia(d,tipo){ return (D.nutri||[]).filter(function(n){ return n.fecha===d && n.tipo===tipo && (n.cal||0)>0 && !nxEsAgua(n); }); }
+  function cdPlaneado(d,tipo){ var m=menuFor(d); if(!m) return null; var r=null; (m.comidas||[]).forEach(function(c){ if(!r && c.tipo===tipo && !c.comido) r=c; }); return r; }
+  window.cdComi=function(cid){ comiEsto(tod(),cid); try{ saveD(); }catch(e){} try{ renderNutri(); }catch(e){} cdRender(); uiToast("✅ Comida cargada"); };
+
+  // ── 1 y 2. Tu día de comida y el plato del día (arriba de Comida → Hoy) ──
+  function cdDiaHTML(){
+    var d=tod(), it=dayIntake(d);
+    var h='<div class="card">';
+    // plato del día
+    var P=it.prot*4, C=it.carb*4, G=it.gras*9, T=P+C+G;
+    var verde=(D.nutri||[]).filter(function(n){ return n.fecha===d && NXS_VERDE.test(" "+normName(n.desc||"")); }).length;
+    h+='<div class="sttl" style="margin:0 0 6px">🍽 El plato de hoy</div>';
+    if(!T){ h+='<div class="empty" style="padding:8px 0">Cuando cargues comidas, acá ves cómo viene el plato.</div>'; }
+    else{
+      var parts=[["Proteína",P/T*100,"#D85A30"],["Hidratos",C/T*100,"#EF9F27"],["Grasas",G/T*100,"#7F77DD"]], off=25, segs="";
+      parts.forEach(function(x){ segs+='<circle r="15.9" cx="20" cy="20" fill="none" stroke="'+x[2]+'" stroke-width="7" stroke-dasharray="'+x[1].toFixed(1)+' '+(100-x[1]).toFixed(1)+'" stroke-dashoffset="'+off.toFixed(1)+'"/>'; off-=x[1]; });
+      h+='<div style="display:flex;gap:14px;align-items:center"><svg viewBox="0 0 40 40" width="104" height="104" role="img" aria-label="Plato del día"><circle r="15.9" cx="20" cy="20" fill="none" stroke="#f0ede8" stroke-width="7"/>'+segs+'</svg><div style="flex:1">';
+      parts.forEach(function(x){ h+='<div style="display:flex;justify-content:space-between;font-size:13px;margin:3px 0"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+x[2]+';margin-right:6px"></i>'+x[0]+'</span><strong>'+Math.round(x[1])+'%</strong></div>'; });
+      h+='<div style="font-size:13px;margin-top:4px">🥦 Fruta y verdura: <strong>'+verde+' '+(verde===1?'vez':'veces')+'</strong></div>';
+      h+='<div style="font-size:12px;color:#666;margin-top:4px">'+(verde===0?'Todavía no sumaste fruta ni verdura hoy.':verde<3?'Vas bien, la próxima comida puede sumar verdura.':'Buen día de fruta y verdura.')+'</div></div></div>';
+    }
+    return h+'</div>';
+  }
+
+  // ── 3. Semana planificada ──
+  function cdSemanaHTML(){
+    var h='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="sttl" style="margin:0">Tu semana de comidas</div><button class="btn btn-sm" onclick="goTab(\'cocina\')">Armar menú</button></div>';
+    var sin=0;
+    for(var i=0;i<7;i++){
+      var d=addDays(tod(),i), m=menuFor(d), pl=planOn(d)[0], dura=isHard(pl)||(pl&&(pl.tipo==="Long run"||(pl.dist||0)>=15));
+      var com=m?(m.comidas||[]):[];
+      if(!com.length) sin++;
+      h+='<div class="cd-it"><span class="cd-ic" style="font-weight:800;font-size:13px">'+dayName(d).slice(0,2)+'<br><span style="font-weight:400;font-size:11px">'+fD(d).slice(0,5)+'</span></span><div style="flex:1;min-width:0">';
+      if(com.length) h+='<strong>'+esc(com.filter(function(c){ return c.tipo==="Almuerzo"||c.tipo==="Cena"; }).map(function(c){ return c.nombre; }).join(" · ")||esc(com[0].nombre))+'</strong><small>'+esc(com.filter(function(c){ return c.tipo!=="Almuerzo"&&c.tipo!=="Cena"; }).map(function(c){ return c.nombre; }).join(" · "))+'</small>';
+      else h+='<strong style="color:#aaa">Sin menú</strong>';
+      if(pl) h+='<small style="color:'+(dura?'#D85A30':'#888')+';font-weight:'+(dura?'700':'400')+'">'+(dura?'⚡ ':'🏃 ')+esc(pl.tipo||"Entreno")+(dura?': sumá una merienda de recuperación':'')+'</small>';
+      h+='</div></div>';
+    }
+    if(sin) h+='<div style="font-size:12px;color:#666;margin-top:8px">'+sin+' '+(sin===1?'día sin menú':'días sin menú')+'. En Cocina podés armar la semana entera de una vez.</div>';
+    h+='</div>';
+    // compras por rubro
+    var pend=(D.compras||[]).filter(function(c){ return !c.hecho; }), cats={};
+    pend.forEach(function(c){ var k=c.cat||"Otros"; cats[k]=(cats[k]||0)+1; });
+    h+='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="sttl" style="margin:0">🛒 Lista de compras</div><span class="badge b-gy">'+pend.length+' pendientes</span></div>';
+    if(pend.length) h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'+Object.keys(cats).map(function(k){ return '<span class="badge b-gy" style="font-size:12px;padding:5px 10px">'+esc(k)+': '+cats[k]+'</span>'; }).join("")+'</div>';
+    else h+='<div style="font-size:13px;color:#888;margin-top:6px">Se llena sola cuando armás el menú, restando lo que ya tenés en la despensa.</div>';
+    h+='<button class="btn btn-p" style="width:100%;margin-top:10px" onclick="goTab(\'cocina\');setTimeout(function(){ var c=document.getElementById(\'cmp-list\'); if(c) c.scrollIntoView({behavior:\'smooth\',block:\'start\'}); },300)">Ver lista</button></div>';
+    return h;
+  }
+
+  // ── 4. Resumen de la semana con peso ──
+  function cdResumenHTML(){
+    var wa=weekAdherence(), col={ok:"#1D9E75",over:"#EF9F27",under:"#378ADD",none:"#f0ede8"}, lab={ok:"En meta",over:"Te pasaste",under:"Quedaste corto",none:"Sin cargar"};
+    var h='<div class="card"><div class="sttl">Últimos 7 días</div><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px">';
+    wa.dias.forEach(function(x){ h+='<div title="'+lab[x.st]+'" style="border-radius:10px;padding:8px 2px;text-align:center;background:'+col[x.st]+';color:'+(x.st==="none"?"#999":"#fff")+'"><div style="font-size:12px;font-weight:700">'+dayName(x.fecha).slice(0,2)+'</div><div style="font-size:15px;font-weight:800">'+(x.st==="ok"?"✓":x.st==="over"?"!":x.st==="under"?"↓":"·")+'</div></div>'; });
+    h+='</div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">'+Object.keys(lab).map(function(k){ return '<span style="font-size:11px;color:#888"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:'+col[k]+';margin-right:4px"></i>'+lab[k]+'</span>'; }).join("")+'</div>';
+    var cargados=wa.dias.filter(function(x){ return x.st!=="none"; }).length;
+    h+='<div style="font-size:15px;margin-top:10px"><strong>'+wa.ok+' de 7 días en tu meta.</strong> <span style="color:#888;font-size:13px">'+cargados+' con comidas cargadas.</span></div></div>';
+    // peso
+    var ps=(D.peso||[]).filter(function(p){ return p.fecha>=addDays(tod(),-27); }).sort(function(a,b){ return a.fecha<b.fecha?-1:1; });
+    h+='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="sttl" style="margin:0">⚖️ Peso de las últimas 4 semanas</div>';
+    if(ps.length>1){ var dif=ps[ps.length-1].val-ps[0].val; h+='<span class="badge '+(dif<=0?'b-gr':'b-am')+'">'+(dif<=0?'−':'+')+cdNum(Math.abs(dif))+' kg</span>'; }
+    h+='</div>';
+    if(!ps.length) h+='<div style="font-size:13px;color:#888;margin-top:6px">Pesate una vez por semana, en ayunas, y acá ves cómo se mueve junto con la comida.</div><button class="btn btn-sm" style="margin-top:8px" onclick="qaAbrir();qaPeso()">Registrar peso</button>';
+    else{
+      var mn=Math.min.apply(null,ps.map(function(p){ return p.val; }))-0.5, mx=Math.max.apply(null,ps.map(function(p){ return p.val; }))+0.2;
+      h+='<div style="display:flex;align-items:flex-end;gap:6px;height:100px;margin:10px 0 22px">'+ps.slice(-8).map(function(p,i,a){ return '<div style="flex:1;position:relative;border-radius:6px 6px 2px 2px;background:'+(i===a.length-1?'#EF9F27':'#378ADD')+';height:'+Math.max(8,(p.val-mn)/(mx-mn)*100)+'%"><span style="position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px;color:#888">'+cdNum(p.val)+'</span></div>'; }).join("")+'</div>';
+    }
+    h+='</div>';
+    return h;
+  }
+
+  // ── pestañas nuevas: Semana y Resumen dentro de Comida ──
+  var main=document.querySelector(".main"), nav=document.querySelector(".nav");
+  [["comsem","&#128197; Semana de comidas"],["comres","&#128200; Resumen de comida"]].forEach(function(x){
+    if(main && !document.getElementById("tab-"+x[0])){ var t=document.createElement("div"); t.className="tab"; t.id="tab-"+x[0]; t.innerHTML='<div id="'+x[0]+'-body"></div>'; main.appendChild(t); }
+    if(nav && !navBtn(x[0])){ var b=document.createElement("button"); b.className="nv"; b.setAttribute("onclick","ST('"+x[0]+"',this)"); b.innerHTML=x[1]; nav.appendChild(b); }
+  });
+  // el resumen de "qué comiste en la semana" pasa a Resumen
+  var ns=document.getElementById("nx-sem"), rb=document.getElementById("tab-comres");
+  if(ns && rb) rb.appendChild(ns);
+  // tarjeta del día arriba de Comida → Hoy
+  var tn=document.getElementById("tab-nutri");
+  if(tn && !document.getElementById("cd-dia")){ var c=document.createElement("div"); c.id="cd-dia"; tn.insertBefore(c, tn.firstChild); }
+
+  function cdRender(){
+    var cur=uiTabActual();
+    try{ if(cur==="nutri"){
+      var e=document.getElementById("cd-dia"); if(!e){ e=document.createElement("div"); e.id="cd-dia"; var tn=document.getElementById("tab-nutri"); if(!tn) return; tn.insertBefore(e, tn.firstChild); }
+      e.innerHTML=cdDiaHTML();
+      var top=document.querySelector("#nx-root > .card"); if(top && top.nextSibling!==e) top.parentNode.insertBefore(e, top.nextSibling);
+      var hs={}; cdSlots().forEach(function(x){ hs[cdNom(x[0])]=x[1]; hs[x[0]]=x[1]; });
+      document.querySelectorAll("#tab-nutri .nx-meal").forEach(function(card){
+        var nm=card.querySelector("div[style*='font-weight:800']"); if(!nm || nm.querySelector(".cd-h")) return;
+        var hr=hs[nm.textContent.trim()]; if(hr) nm.insertAdjacentHTML("beforeend",' <span class="cd-h">'+hr+'</span>');
+      });
+    } }catch(err){ console.warn("cd-dia",err); }
+    try{ if(cur==="comsem") document.getElementById("comsem-body").innerHTML=cdSemanaHTML(); }catch(err){ console.warn("comsem",err); }
+    try{ if(cur==="comres"){ document.getElementById("comres-body").innerHTML=cdResumenHTML(); try{ rNxSemana(); var n2=document.getElementById("nx-sem"); if(n2) n2.open=true; }catch(e){} } }catch(err){ console.warn("comres",err); }
+  }
+  window.cdRender=cdRender;
+  var _STc=ST; ST=function(id,btn){ _STc.apply(this,arguments); if(id==="nutri"||id==="comsem"||id==="comres") cdRender(); };
+  var _rNc=renderNutri; renderNutri=function(){ _rNc.apply(this,arguments); cdRender(); };
+  ["addNutri","delNutri","nxAgregar","comiEsto"].forEach(function(n){ var f=window[n]; if(typeof f!=="function") return; window[n]=function(){ var r=f.apply(this,arguments); try{ cdRender(); }catch(e){} return r; }; });
+
+  // ── 5. Cargar en un toque desde el + ──
+  window.cdRepetir=function(tipo){
+    var ay=cdDelDia(addDays(tod(),-1),tipo); if(!ay.length) return;
+    ay.forEach(function(x){ var n=JSON.parse(JSON.stringify(x)); n.id=uid(); n.fecha=tod(); delete n.menu; delete n.foto; D.nutri.unshift(n); });
+    saveD(); qaCerrar(); try{ renderNutri(); }catch(e){} cdRender(); try{ if(uiTabActual()==="inicio") rInicio(); }catch(e){}
+    uiToast("🔁 "+cdNom(tipo)+" de ayer cargado");
+  };
+  var _qaM=qaMenu; qaMenu=function(){
+    _qaM.apply(this,arguments);
+    var sh=document.getElementById("qa-sheet"); if(!sh) return;
+    var tipo=nxTipoAhora(), ay=cdDelDia(addDays(tod(),-1),tipo), ya=cdDelDia(tod(),tipo).length, plan=cdPlaneado(tod(),tipo), h="";
+    if(!ya && ay.length) h+='<button class="cd-q" onclick="cdRepetir(\''+tipo+'\')"><span>🔁</span><div><strong>Repetir '+cdNom(tipo).toLowerCase()+' de ayer</strong><small>'+esc(ay.map(function(x){ return x.desc; }).join(", "))+' · '+cdMil(ay.reduce(function(a,x){ return a+(x.cal||0); },0))+' kcal</small></div></button>';
+    if(!ya && plan) h+='<button class="cd-q" onclick="qaCerrar();cdComi('+JSON.stringify(plan.id).replace(/"/g,"&quot;")+')"><span>📋</span><div><strong>Lo que planeaste: '+cdNom(tipo).toLowerCase()+'</strong><small>'+esc(plan.nombre)+'</small></div></button>';
+    if(!h) return;
+    var g=sh.querySelector(".qa-g"); var box=document.createElement("div"); box.style.marginBottom="10px"; box.innerHTML=h;
+    if(g) g.parentNode.insertBefore(box,g); else sh.appendChild(box);
+  };
+
+  var st=document.createElement("style");
+  st.textContent=".cd-it{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #f0ede8}.cd-it strong{display:block;font-size:14px}.cd-it small{display:block;font-size:12px;color:#888}"+
+    ".cd-h{font-size:12px;font-weight:600;color:#888;margin-left:4px}.cd-ic{width:36px;text-align:center;font-size:18px;flex:none;line-height:1.1}.cd-bt{display:flex;flex-direction:column;gap:4px}"+
+    ".cd-q{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid #e5e5e0;background:#f7f6f2;border-radius:12px;padding:10px 12px;margin-bottom:6px;font:inherit;color:inherit;cursor:pointer}.cd-q span{font-size:20px}.cd-q strong{display:block;font-size:14px}.cd-q small{display:block;font-size:12px;color:#888}"+
+    "@media (prefers-color-scheme:dark){.cd-it{border-color:#2c2c2e}.cd-q{background:#26262a;border-color:#2c2c2e}}";
+  document.head.appendChild(st);
   try{ buildDrawer(); }catch(e){}
 })();
 </script>
