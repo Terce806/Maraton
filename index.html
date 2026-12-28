@@ -9611,5 +9611,397 @@ var PET_EXTRA={toby:1,mishi:1};
   }
 })();
 </script>
+<script>
+// ARRANQUE 2027 — menús semanales + plan hacia el 21K de octubre.
+// Mismo archivo para la vista previa y para la app (formatos de D.menus y D.plan).
+var ARR = (function(){
+  function I(nombre,cantidad,unidad){ return {nombre:nombre,cantidad:cantidad,unidad:unidad}; }
+  function C(tipo,nombre,min,ings,pasos,kcal,prot,carb,gras){ return {tipo:tipo,nombre:nombre,minutos:min,ingredientes:ings,pasos:pasos,kcal:kcal,prot:prot,carb:carb,gras:gras}; }
+
+  // Menús v2: armados con lo que le gusta a Terce (pollo, milanesa, hamburguesa, fideos, papa, carne,
+  // jamón, queso, tartas) y su día: café a la mañana, almuerzo liviano en la oficina, merienda a las 18, cena fuerte.
+  // Sin huevo (salvo huevo duro), rúcula, jamón crudo, ricota ni panceta.
+  var DES = {
+    cafe: C("Desayuno","Café con leche descremada",3,[I("Leche descremada",200,"ml"),I("Café",null,"")],"Café con leche. Si tenés hambre, sumá una fruta.",90,7,10,0),
+    cafegall: C("Desayuno","Café con leche y 2 galletitas de arroz con queso",5,[I("Leche descremada",200,"ml"),I("Café",null,""),I("Galletitas de arroz",2,"unidad"),I("Queso untable light",30,"g")],"Café con leche y las galletitas con queso.",190,12,26,3)
+  };
+  var ALM = {
+    yogurgran: C("Almuerzo","Yogur con granola y banana (para la oficina)",3,[I("Yogur descremado",200,"g"),I("Granola",40,"g"),I("Banana",1,"unidad")],"Llevá el yogur y la granola aparte y mezclá al momento.",390,13,72,6),
+    yogurbeb: C("Almuerzo","Yogur bebible, barrita de cereal y manzana",1,[I("Yogur bebible descremado",250,"ml"),I("Barrita de cereal",1,"unidad"),I("Manzana",1,"unidad")],"Todo listo para llevar.",330,10,66,3),
+    sandjq: C("Almuerzo","Sándwich chico de jamón y queso en pan integral",5,[I("Pan integral",2,"unidad"),I("Jamón cocido",40,"g"),I("Queso de máquina",30,"g"),I("Tomate",1,"unidad")],"Armalo a la mañana con tomate en rodajas.",310,21,30,11),
+    yogurfrut: C("Almuerzo","Yogur con avena y frutillas",3,[I("Yogur descremado",200,"g"),I("Avena",30,"g"),I("Frutillas",150,"g")],"Mezclá la noche anterior y llevalo en un frasco.",290,14,48,4),
+    wrappollo: C("Almuerzo","Wrap de pollo y queso (con el pollo de la cena)",5,[I("Tortilla de trigo",1,"unidad"),I("Pechuga de pollo",80,"g"),I("Queso de máquina",20,"g"),I("Lechuga",0.5,"unidad"),I("Tomate",1,"unidad")],"Usá el pollo que sobró de la noche. Envolvé con lechuga y tomate.",350,30,32,11),
+    tartaporc: C("Almuerzo","Porción chica de tarta (la de la cena)",1,[],"Guardá una porción chica de la tarta de anoche y comela fría o tibia.",330,17,26,17),
+    ensapollo: C("Almuerzo","Ensalada de pollo, papa y huevo duro",5,[I("Pechuga de pollo",80,"g"),I("Papa",120,"g"),I("Huevo duro",1,"unidad"),I("Tomate",1,"unidad"),I("Aceite de oliva",5,"ml")],"Con pollo y papa ya cocidos. Llevala en un táper.",350,28,30,12)
+  };
+  var MER = {
+    tostado: C("Merienda","Café con leche y tostado de jamón y queso",8,[I("Pan integral",2,"unidad"),I("Jamón cocido",40,"g"),I("Queso de máquina",30,"g"),I("Leche descremada",200,"ml"),I("Café",null,"")],"Tostado en la sartén o tostadora y café con leche.",420,30,44,12),
+    tostadas: C("Merienda","Café con leche y tostadas con queso y tomate",8,[I("Pan integral",2,"unidad"),I("Queso untable light",40,"g"),I("Tomate",1,"unidad"),I("Leche descremada",200,"ml"),I("Café",null,"")],"Tostá el pan, untá el queso y sumá tomate.",360,21,50,7),
+    licuado: C("Merienda","Licuado de banana con leche y avena",5,[I("Leche descremada",300,"ml"),I("Banana",1,"unidad"),I("Avena",20,"g")],"Licuá todo.",320,15,58,4),
+    yogurfr: C("Merienda","Yogur con manzana y nueces",3,[I("Yogur descremado",200,"g"),I("Manzana",1,"unidad"),I("Nueces",15,"g")],"Cortá la manzana y mezclá.",290,12,38,11),
+    galletas: C("Merienda","Mate con galletitas de arroz, queso y jamón",5,[I("Galletitas de arroz",4,"unidad"),I("Queso de máquina",30,"g"),I("Jamón cocido",30,"g"),I("Yerba",null,"")],"Armá las galletitas con queso y jamón.",300,19,30,11)
+  };
+  var A = [
+    C("Cena","Pollo al horno con papas y ensalada",45,[I("Pechuga de pollo",250,"g"),I("Papa",250,"g"),I("Lechuga",0.5,"unidad"),I("Tomate",1,"unidad"),I("Aceite de oliva",10,"ml")],"Pollo y papas en gajos al horno 40 minutos. Hacé de más: el pollo que sobra va al wrap de mañana.",680,58,56,20),
+    C("Cena","Milanesas de carne al horno con puré de calabaza",35,[I("Milanesas de nalga",2,"unidad"),I("Calabaza",300,"g"),I("Leche descremada",50,"ml")],"Milanesas al horno 10 minutos por lado. Puré de calabaza con un chorrito de leche.",640,44,52,26),
+    C("Cena","Fideos con tuco de carne",30,[I("Fideos",100,"g"),I("Carne picada magra",130,"g"),I("Puré de tomate",150,"g"),I("Cebolla",1,"unidad"),I("Zanahoria",1,"unidad"),I("Queso rallado",10,"g")],"Tuco con la carne, la cebolla y la zanahoria. Fideos al dente y queso rallado.",720,44,90,17),
+    C("Cena","Hamburguesas caseras al plato con papas al horno y ensalada",35,[I("Carne picada magra",180,"g"),I("Papa",200,"g"),I("Queso de máquina",20,"g"),I("Lechuga",0.5,"unidad"),I("Tomate",1,"unidad")],"Armá 2 hamburguesas solo con carne y sal. Plancha y una feta de queso arriba. Papas en bastones al horno.",700,48,50,32),
+    C("Cena","Tarta de jamón y queso con ensalada",45,[I("Tapa de tarta integral",1,"unidad"),I("Jamón cocido",120,"g"),I("Queso cremoso light",150,"g"),I("Leche descremada",150,"ml"),I("Cebolla",1,"unidad"),I("Lechuga",0.5,"unidad"),I("Tomate",1,"unidad")],"Relleno de jamón, queso y cebolla rehogada, ligado con la leche (sin huevo). Horno 30 minutos. Comé un cuarto y guardá una porción chica para el almuerzo.",640,36,48,32),
+    C("Cena","Vacío a la parrilla con papa y ensalada",60,[I("Vacío",220,"g"),I("Papa",200,"g"),I("Lechuga",0.5,"unidad"),I("Tomate",1,"unidad")],"Vacío sin la grasa visible. Papa al plomo y ensalada.",760,50,40,42),
+    C("Cena","Fideos con pollo, salsa de tomate y queso",25,[I("Fideos",100,"g"),I("Pechuga de pollo",150,"g"),I("Puré de tomate",150,"g"),I("Cebolla",1,"unidad"),I("Queso rallado",10,"g")],"Salsa con cebolla y tomate, pollo en cubitos y fideos al dente.",700,52,88,12)
+  ];
+  var B = [
+    C("Cena","Milanesas de pollo al horno con ensalada y papa",40,[I("Milanesas de pollo",2,"unidad"),I("Papa",200,"g"),I("Lechuga",0.5,"unidad"),I("Tomate",1,"unidad"),I("Zanahoria",1,"unidad")],"Milanesas al horno. Papa hervida o al horno y ensalada con zanahoria rallada.",680,48,60,24),
+    C("Cena","Tarta de pollo y cebolla con ensalada",45,[I("Tapa de tarta integral",1,"unidad"),I("Pechuga de pollo",250,"g"),I("Cebolla",2,"unidad"),I("Queso cremoso light",100,"g"),I("Leche descremada",100,"ml"),I("Lechuga",0.5,"unidad")],"Pollo desmenuzado con cebolla rehogada y queso, ligado con la leche (sin huevo). Horno 30 minutos. Guardá una porción chica para el almuerzo.",660,46,48,28),
+    C("Cena","Bife de cuadril con puré de papa y calabaza",30,[I("Bife de cuadril",200,"g"),I("Papa",150,"g"),I("Calabaza",150,"g"),I("Leche descremada",50,"ml")],"Bife a la plancha. Puré mixto con un chorrito de leche.",640,50,46,26),
+    C("Cena","Fideos con salsa fileto y queso",25,[I("Fideos",110,"g"),I("Puré de tomate",150,"g"),I("Cebolla",1,"unidad"),I("Queso rallado",15,"g"),I("Queso de máquina",30,"g")],"Salsa de tomate con cebolla. Fideos al dente con los quesos.",680,30,96,18),
+    C("Cena","Hamburguesa casera en pan con queso y ensalada",25,[I("Carne picada magra",150,"g"),I("Pan de hamburguesa",1,"unidad"),I("Queso de máquina",20,"g"),I("Lechuga",0.5,"unidad"),I("Tomate",1,"unidad")],"Hamburguesa solo con carne y sal, a la plancha. En pan con queso, lechuga y tomate.",640,42,40,32),
+    C("Cena","Pastel de papa liviano",45,[I("Carne picada magra",160,"g"),I("Papa",250,"g"),I("Cebolla",1,"unidad"),I("Morrón",1,"unidad"),I("Leche descremada",50,"ml"),I("Queso rallado",10,"g")],"Relleno de carne con cebolla y morrón. Puré arriba, queso rallado y horno 15 minutos (sin huevo).",700,44,60,28),
+    C("Cena","Pollo a la parrilla con papas y ensalada",60,[I("Pata muslo",2,"unidad"),I("Papa",250,"g"),I("Lechuga",0.5,"unidad"),I("Tomate",1,"unidad")],"Pollo sin piel a la parrilla. Papas al plomo o al horno. Hacé de más para el wrap de mañana.",740,56,54,30)
+  ];
+  var desOrden=["cafe","cafegall","cafe","cafe","cafegall","cafegall","cafe"];
+  var almOrden=["ensapollo","wrappollo","yogurgran","yogurfrut","yogurbeb","tartaporc","sandjq"];
+  var merOrden=["tostadas","licuado","tostado","yogurfr","galletas","tostado","licuado"];
+  var desOrdenB=["cafegall","cafe","cafe","cafegall","cafe","cafegall","cafe"];
+  var almOrdenB=["wrappollo","yogurgran","tartaporc","yogurfrut","sandjq","yogurbeb","yogurfrut"];
+  var merOrdenB=["tostado","galletas","licuado","tostadas","yogurfr","tostado","galletas"];
+
+  // Merienda de recuperación: se suma en días de fondo largo, series, tempo o fartlek
+  var RECU = [
+    C("Post-entreno","Recuperación: licuado de banana, leche y avena",5,[I("Leche descremada",300,"ml"),I("Banana",1,"unidad"),I("Avena",30,"g")],"Licuá y tomalo dentro de la hora después de entrenar.",360,17,62,5),
+    C("Post-entreno","Recuperación: tostado de jamón y queso con jugo de naranja",8,[I("Pan integral",2,"unidad"),I("Jamón cocido",40,"g"),I("Queso de máquina",30,"g"),I("Naranja",2,"unidad")],"Tostado y jugo exprimido, dentro de la hora después de entrenar.",420,24,58,11),
+    C("Post-entreno","Recuperación: yogur con granola, banana y miel",3,[I("Yogur descremado",200,"g"),I("Granola",40,"g"),I("Banana",1,"unidad"),I("Miel",10,"g")],"Todo en un bowl, dentro de la hora después de entrenar.",430,14,80,8)
+  ];
+
+  function clone(o){ return JSON.parse(JSON.stringify(o)); }
+  // semana: 0 = A, 1 = B; dia: 0 = lunes ... 6 = domingo
+  function diaMenu(semana, dia){
+    var cena=semana?B[dia]:A[dia];
+    var d=DES[(semana?desOrdenB:desOrden)[dia]];
+    var a=ALM[(semana?almOrdenB:almOrden)[dia]];
+    var m=MER[(semana?merOrdenB:merOrden)[dia]];
+    return [clone(d), clone(a), clone(m), clone(cena)];
+  }
+
+  // ── Plan de entrenos ──
+  // Corre Mar, Jue, Sáb (fondo) y desde la fase de desarrollo también Dom suave. Gimnasio Lun y Vie.
+  function wk(fase, foco, ses){ return {fase:fase, foco:foco, sesiones:ses}; }
+  function S(dia,tipo,km,min,zona,desc){ return {dia:dia,tipo:tipo,km:km,min:min,zona:zona,descripcion:desc}; }
+  var GYM=" Gimnasio lunes y viernes: fuerza de piernas, glúteos y zona media, 40 minutos.";
+  function base1(){
+    // caminar y trotar, en minutos
+    var t=[["1' trotando + 2' caminando",8,30,35],["1' trotando + 2' caminando",9,30,40],["2' trotando + 2' caminando",8,35,45],
+           ["2' trotando + 2' caminando",6,30,35],["3' trotando + 1'30 caminando",7,35,50],["3' trotando + 1'30 caminando",8,40,55],
+           ["5' trotando + 1' caminando",6,40,60],["5' trotando + 1' caminando",5,35,45]];
+    return t.map(function(x,i){
+      var desc=(i===3||i===7);
+      return wk(desc?"Descarga":"Base: caminar y trotar",
+        (desc?"Semana más liviana para que el cuerpo asimile.":"Sumar minutos de trote sin apuro; tenés que poder hablar.")+GYM,
+        [S("Mar","Rodaje facil",null,x[2],"Z2","Entrada 5' caminando. "+x[0]+" hasta completar."),
+         S("Jue","Rodaje facil",null,x[2],"Z2",x[0]+". Terminá con 5' caminando."),
+         S("Sáb","Long run",null,x[3],"Z2","Salida larga: "+x[0]+", todo suave.")]);
+    });
+  }
+  function base2(){
+    var t=[[4,5],[4,6],[5,6],[4,5],[5,7],[5,8],[6,9],[5,7]];
+    return t.map(function(x,i){
+      var desc=(i===3||i===7);
+      return wk(desc?"Descarga":"Base: trote continuo",
+        (desc?"Semana más liviana.":"Correr seguido, despacio. Si hace falta, caminá 1' y seguí.")+GYM,
+        [S("Mar","Rodaje facil",x[0],null,"Z2","Trote continuo suave."),
+         S("Jue","Rodaje facil",x[0],null,"Z2",i>=4?"Suave y al final 4 aceleraciones de 15\".":"Trote continuo suave."),
+         S("Sáb","Long run",x[1],null,"Z2","Fondo suave, ritmo de charla.")]);
+    });
+  }
+  function desarrollo(n){
+    var out=[];
+    for(var i=0;i<n;i++){
+      var desc=((i+1)%4===0), p=n>1?i/(n-1):1;
+      var largo=Math.round(9+4*p), med=Math.round(6+2*p);
+      if(desc){ largo=Math.max(8,largo-3); med=Math.max(5,med-1); }
+      out.push(wk(desc?"Descarga":"Desarrollo",
+        (desc?"Semana más liviana.":"Sumamos un cuarto día suave y un trabajo de ritmo por semana.")+GYM,
+        [S("Mar","Rodaje facil",med,null,"Z2","Suave + 6 aceleraciones de 20\"."),
+         S("Jue",desc?"Rodaje facil":(i%2?"Progresivo":"Fartlek"),med,null,desc?"Z2":"Z3",desc?"Suave.":(i%2?"Empezá suave y terminá los últimos 2 km más rápido.":"Entrada 2 km, 6 × 2' más rápido con 2' suave, vuelta a la calma.")),
+         S("Sáb","Long run",largo,null,"Z2","Fondo suave."),
+         S("Dom","Regenerativo",desc?3:4,null,"Z1","Trote muy suave o caminata rápida.")]));
+    }
+    return out;
+  }
+  function especifico(){
+    var largos=[12,14,15,12,16,17,13,18,16,14];
+    var jue=["Tempo run","Interval training","Tempo run","Rodaje facil","Interval training","Tempo run","Rodaje facil","Interval training","Tempo run","Interval training"];
+    var jdesc={"Tempo run":"Entrada 2 km, 3-5 km a ritmo cómodo-fuerte (frases cortas), vuelta a la calma.",
+               "Interval training":"Entrada 2 km, 6 × 800 m rápido con 2' trotando suave, vuelta a la calma.",
+               "Rodaje facil":"Suave."};
+    return largos.map(function(l,i){
+      var desc=(i===3||i===6);
+      return wk(desc?"Descarga":"Específico 21K",
+        (desc?"Semana más liviana.":"Ritmo de carrera y fondos largos. Probá en los fondos lo que vas a comer y tomar el día de la carrera.")+GYM,
+        [S("Mar","Rodaje facil",8,null,"Z2","Suave + 6 aceleraciones de 20\"."),
+         S("Jue",jue[i],8,null,jue[i]==="Rodaje facil"?"Z2":(jue[i]==="Tempo run"?"Z3":"Z4"),jdesc[jue[i]]),
+         S("Sáb","Long run",l,null,"Z2",l>=15?"Fondo suave; los últimos 3 km a ritmo de carrera.":"Fondo suave."),
+         S("Dom","Regenerativo",4,null,"Z1","Trote muy suave.")]);
+    });
+  }
+  function taper(raceDia){
+    var w1=wk("Afinamiento","Bajamos el volumen para llegar fresco. Gimnasio solo el lunes, liviano.",
+      [S("Mar","Rodaje facil",7,null,"Z2","Suave + 4 aceleraciones."),
+       S("Jue","Tempo run",7,null,"Z3","Entrada 2 km, 3 km a ritmo de carrera, vuelta a la calma."),
+       S("Sáb","Long run",12,null,"Z2","Fondo suave."),
+       S("Dom","Regenerativo",3,null,"Z1","Muy suave.")]);
+    var ses=[S("Mar","Rodaje facil",6,null,"Z2","Suave + 4 aceleraciones de 15\"."),
+             S("Jue","Regenerativo",4,null,"Z1","Muy suave, piernas sueltas.")];
+    ses.push(S(raceDia,"Carrera",21.1,null,"Z3","Medio maratón: salí más lento de lo que sentís."));
+    var w2=wk("Carrera","Semana de la carrera: descansá, dormí bien y no estrenes nada. Sin gimnasio.",ses);
+    return [w1,w2];
+  }
+  // armar las semanas desde el lunes `inicio` hasta la carrera `fecha`
+  function plan(inicio, fecha){
+    var dIni=new Date(inicio+"T12:00:00"), dCar=new Date(fecha+"T12:00:00");
+    var w=(dCar.getDay()+6)%7, lunCar=new Date(dCar); lunCar.setDate(lunCar.getDate()-w);
+    var n=Math.round((lunCar-dIni)/(7*86400000))+1;
+    var dias=["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"], raceDia=dias[w];
+    var b1=base1(), b2=base2(), esp=especifico(), tp=taper(raceDia);
+    var nDes=n-b1.length-b2.length-esp.length-tp.length;
+    if(nDes<0){ b2=b2.slice(0,Math.max(0,b2.length+nDes)); nDes=0; }
+    var sem=b1.concat(b2, desarrollo(nDes), esp, tp);
+    sem.forEach(function(s,i){ s.semana=i+1; });
+    return sem;
+  }
+  return {diaMenu:diaMenu, RECU:RECU, plan:plan, A:A, B:B, DES:DES, ALM:ALM, MER:MER};
+})();
+
+
+// ═══ ARRANQUE 2027: plan de 40 semanas hacia el 21K de octubre, menús con tus comidas y compra semanal ═══
+(function(){
+  var ARR_INI="2027-01-04";
+  var DURO=["Long run","Interval training","Tempo run","Fartlek"];
+  function arrCfg(){ D.cfg=D.cfg||{}; return D.cfg.arranque||null; }
+  function arrFechaDef(){ var c=D.cfg||{}; return (c.rf && c.rf.slice(0,7)==="2027-10") ? c.rf : "2027-10-10"; }
+  function arrInicio(){ var t=tod(); if(t<=ARR_INI) return ARR_INI; var m=pcMonday(t); return m<t?addDays(m,7):m; }
+  function semIdx(d){ return Math.floor((new Date(d+"T12:00:00")-new Date(ARR_INI+"T12:00:00"))/(7*86400000)); }
+  function diaIdx(d){ return (new Date(d+"T12:00:00").getDay()+6)%7; }
+
+  // ── plan ──
+  function arrCargarPlan(nombre, fecha){
+    var ini=arrInicio(), sem=ARR.plan(ini, fecha);
+    D.plan=(D.plan||[]).filter(function(x){ return !(x.origen==="carrera" && x.fecha>=ini); });
+    var n=0;
+    sem.forEach(function(s,i){
+      var lun=addDays(ini,i*7);
+      s.sesiones.forEach(function(x,j){
+        var f=addDays(lun,PC_DIAS.indexOf(x.dia)); if(f<tod()||f>fecha) return;
+        var car=x.tipo==="Carrera";
+        D.plan.push({id:uid()+n, fecha:f, tipo:car?"Long run":x.tipo, dist:x.km||null, duracion:x.min||null, pace:null, zona:x.zona||null,
+          notas:(car?"🏁 "+nombre+". ":"")+x.descripcion+(j===0?" · Semana "+s.semana+" ("+s.fase+"): "+s.foco:""), segs:null, origen:"carrera"});
+        n++;
+      });
+    });
+    D.plan.sort(function(a,b){ return a.fecha>b.fecha?1:-1; });
+    D.cfg.rn=nombre; D.cfg.rf=fecha; D.cfg.rd="21K";
+    D.cfg.planCarrera={nombre:nombre, fecha:fecha, dist:"21K", distLabel:"Medio maratón", objetivo:D.cfg.ro||"", dias:["Mar","Jue","Sáb","Dom"], fondo:"Sáb",
+      consejos:"Las primeras 8 semanas son de caminar y trotar. Antes de subir la carga, hacete un chequeo médico.", generado:tod(),
+      semanas:sem.map(function(s,i){ return {semana:s.semana, fase:s.fase, foco:s.foco, inicio:addDays(ini,i*7)}; })};
+    D.events=D.events||[];
+    D.events=D.events.filter(function(e){ return !(e.origen==="arranque"); });
+    D.events.push({id:uid(), fecha:fecha, tipo:"Medio maraton", nombre:nombre, notas:"", origen:"arranque"});
+    return n;
+  }
+
+  // ── menús ──
+  function escala(c,f){
+    c.kcal=Math.round(c.kcal*f); c.prot=Math.round(c.prot*f); c.carb=Math.round(c.carb*f); c.gras=Math.round(c.gras*f);
+    (c.ingredientes||[]).forEach(function(i){ if((i.unidad==="g"||i.unidad==="ml") && i.cantidad) i.cantidad=Math.max(5,Math.round(i.cantidad*f/5)*5); });
+  }
+  function arrDia(d){
+    var com=ARR.diaMenu(((semIdx(d)%2)+2)%2, diaIdx(d));
+    var pl=(D.plan||[]).filter(function(p){ return p.fecha===d && DURO.indexOf(p.tipo)>=0; })[0];
+    if(pl){ var r=JSON.parse(JSON.stringify(ARR.RECU[Math.abs(semIdx(d)+diaIdx(d))%ARR.RECU.length])); r.tipo="Merienda"; com[2]=r; }
+    var tot=com.reduce(function(a,c){ return a+c.kcal; },0), meta=calcTargets(d).kcal||tot;
+    var f=Math.max(0.85,Math.min(1.35,meta/tot));
+    com.forEach(function(c){ escala(c,f); c.id=uid()+Math.floor(Math.random()*100000); c.comido=null; });
+    return {id:uid()+Math.floor(Math.random()*100000), fecha:d, creado:tod(), origen:"arranque",
+      nota:(pl?"Hoy toca "+(pl.tipo==="Long run"?"fondo":pl.tipo.toLowerCase())+": la merienda es de recuperación. ":"")+"Porciones ajustadas a tu meta de "+meta+" kcal.", comidas:com};
+  }
+  function arrCargarMenus(desde, dias){
+    ensureCocinaData();
+    var ya=[], n=0;
+    for(var i=0;i<dias;i++){ var d=addDays(desde,i), m=menuFor(d); if(m && m.origen!=="arranque") ya.push(d); }
+    var pisar=ya.length ? confirm("Ya tenías menú para "+ya.length+" día(s) ("+ya.slice(0,4).map(fD).join(", ")+(ya.length>4?"...":"")+"). ¿Los reemplazo por el menú nuevo?\n\nAceptar: reemplazar · Cancelar: dejar esos días como están") : false;
+    for(var j=0;j<dias;j++){
+      var dd=addDays(desde,j); if(ya.indexOf(dd)>=0 && !pisar) continue;
+      D.menus=D.menus.filter(function(m){ return m.fecha!==dd; });
+      D.menus.push(arrDia(dd)); n++;
+    }
+    D.menus.sort(function(a,b){ return a.fecha<b.fecha?-1:1; });
+    var c=arrCfg()||{}; var last=D.menus.filter(function(m){ return m.origen==="arranque"; }).map(function(m){ return m.fecha; }).sort().pop();
+    D.cfg.arranque=Object.assign(c,{menusHasta:last});
+    try{ listaAuto(); }catch(e){}
+    return n;
+  }
+  function arrPerfilComida(){
+    var c=D.cfg;
+    if(!c.noCome) c.noCome="Huevo (salvo huevo duro), rúcula, jamón crudo, ricota, panceta";
+    if(!c.gustos) c.gustos="Pollo, milanesa, hamburguesa, fideos, papa, carne, jamón cocido, queso, tartas";
+    if(!c.comidasDia) c.comidasDia=4;
+  }
+
+  window.arrCargar=function(){
+    var nm=(gv("arr-nm")||"").trim()||"Medio maratón de octubre", fe=gv("arr-fe")||arrFechaDef();
+    if(fe.slice(0,4)!=="2027" || fe<"2027-06-01"){ arrSt("La fecha tiene que ser de la carrera de octubre de 2027.","err"); return; }
+    var viejos=(D.plan||[]).filter(function(x){ return x.origen==="carrera" && x.fecha>=arrInicio(); }).length;
+    if(viejos && !confirm("Ya tenías "+viejos+" entrenos de un plan de carrera anterior. Se reemplazan por el plan nuevo hacia el 21K. ¿Seguimos?")) return;
+    var np=arrCargarPlan(nm,fe);
+    arrPerfilComida();
+    var ini=arrInicio(), nm2=arrCargarMenus(ini, Math.max(28, Math.round((new Date("2027-01-31T12:00:00")-new Date(ini+"T12:00:00"))/86400000)+1));
+    D.cfg.arranque=Object.assign(arrCfg()||{},{cargado:tod(),carrera:fe});
+    if(!D.cfg.compraSemanal) D.cfg.compraSemanal={on:true,dia:0,hora:"10:00"};
+    saveD();
+    try{ updHdr(); }catch(e){} try{ rPlan(); }catch(e){}
+    arrRender();
+    arrSt("✅ Listo: "+np+" entrenos hasta el "+fD(fe)+" y "+nm2+" días de menú. Arrancás el lunes "+fD(ini)+".","ok");
+    arrAvisosSync();
+  };
+  window.arrMasMenus=function(){
+    var c=arrCfg()||{}, desde=c.menusHasta?addDays(c.menusHasta,1):arrInicio();
+    if(desde<tod()) desde=tod();
+    var n=arrCargarMenus(desde,28); saveD(); arrRender();
+    arrSt("✅ Sumé "+n+" días de menú, hasta el "+fD(addDays(desde,27))+".","ok");
+    arrAvisosSync();
+  };
+  window.arrCambiarFecha=function(){
+    var fe=prompt("Fecha de la carrera (AAAA-MM-DD)",(D.cfg.planCarrera&&D.cfg.planCarrera.fecha)||arrFechaDef()); if(!fe) return;
+    if(!/^2027-\d\d-\d\d$/.test(fe)){ alert("Escribila así: 2027-10-17"); return; }
+    var nm=prompt("Nombre de la carrera",(D.cfg.planCarrera&&D.cfg.planCarrera.nombre)||"Medio maratón de octubre"); if(nm===null) return;
+    var n=arrCargarPlan(nm.trim()||"Medio maratón de octubre",fe); saveD(); try{ rPlan(); updHdr(); }catch(e){} arrRender();
+    arrSt("✅ Plan acomodado a la carrera del "+fD(fe)+" ("+n+" entrenos).","ok");
+  };
+  function arrSt(msg,k){ ["arr-st-plan","arr-st-com"].forEach(function(id){ var el=document.getElementById(id); if(!el) return; if(!msg){ el.style.display="none"; return; } var c={info:["#E6F1FB","#185FA5"],ok:["#E1F5EE","#085041"],err:["#FCEBEB","#A32D2D"]}[k||"info"]; el.style.display="block"; el.style.background=c[0]; el.style.color=c[1]; el.innerHTML=msg; }); }
+
+  // ── compra de la semana ──
+  function compraCfg(){ return D.cfg.compraSemanal||{on:true,dia:0,hora:"10:00"}; }
+  // próxima compra: el día elegido (hoy si es hoy); cubre ese día y los 6 siguientes, o desde mañana si la compra es domingo
+  function compraRango(){
+    var c=compraCfg(), t=tod(), d=t, dow=new Date(t+"T12:00:00").getDay(), k=(Number(c.dia)-dow+7)%7;
+    d=addDays(t,k);
+    var desde=Number(c.dia)===0?addDays(d,1):d;
+    return {compra:d, desde:desde, hasta:addDays(desde,6)};
+  }
+  function lindo(q,u){
+    if(q==null) return "";
+    if(u==="g" && q>=1000) return (Math.ceil(q/100)/10).toString().replace(".",",")+" kg";
+    if(u==="ml" && q>=1000) return (Math.ceil(q/500)/2).toString().replace(".",",")+" l";
+    if(u==="g"||u==="ml") return Math.ceil(q/10)*10+" "+u;
+    var n=Math.ceil(q); return n+" "+(u==="unidad"?(n===1?"unidad":"unidades"):u);
+  }
+  function compraSemana(r){
+    ensureCocinaData(); r=r||compraRango();
+    var need={}, nDias=0;
+    (D.menus||[]).forEach(function(m){
+      if(m.fecha<r.desde || m.fecha>r.hasta) return; nDias++;
+      (m.comidas||[]).forEach(function(c){
+        (c.ingredientes||[]).forEach(function(ing){
+          if(!ing||!ing.nombre) return; var k=normName(ing.nombre); if(!k) return;
+          var u=UNIT_ALIASES[(ing.unidad||"").toLowerCase()]||ing.unidad||"unidad", q=ing.cantidad==null||ing.cantidad===""?null:parseFloat(ing.cantidad);
+          if(!need[k]) need[k]={nombre:ing.nombre,unidad:u,cant:0};
+          var cv=q==null?null:convQty(q,u,need[k].unidad); if(cv!=null) need[k].cant+=cv;
+        });
+      });
+    });
+    var items=[];
+    Object.keys(need).forEach(function(k){
+      var x=need[k], p=findPantry(x.nombre), falta=x.cant, tengo=0;
+      if(p && p.cantidad!=null){ var tv=convQty(p.cantidad,p.unidad,x.unidad); if(tv!=null){ tengo=tv; falta=x.cant-tv; } }
+      if(x.cant && falta<=0.0001) return;
+      if(!x.cant && p) return;
+      items.push({nombre:x.nombre, cantidad:x.cant?Math.round(Math.max(falta,0)*100)/100:null, unidad:x.cant?x.unidad:"", cat:guessCat(x.nombre), total:x.cant, tengo:tengo});
+    });
+    items.sort(function(a,b){ return DESP_CATS.indexOf(a.cat)-DESP_CATS.indexOf(b.cat) || (a.nombre<b.nombre?-1:1); });
+    return {rango:r, dias:nDias, items:items};
+  }
+  window.arrPasarCompra=function(){
+    var cs=compraSemana(); if(!cs.items.length){ alert("No hay nada para comprar en esa semana."); return; }
+    var n=addCompras(cs.items.map(function(i){ return {nombre:i.nombre,cantidad:i.cantidad,unidad:i.unidad,cat:i.cat}; }),"Compra de la semana "+fD(cs.rango.desde).slice(0,5)+" al "+fD(cs.rango.hasta).slice(0,5));
+    saveD(); try{ rCompras(); }catch(e){} arrRender(); arrSt("🛒 "+n+" cosas pasadas a tu lista de compras.","ok");
+  };
+  window.arrCompraCfg=function(){
+    var c=compraCfg(); c.on=document.getElementById("arr-cs-on").checked; c.dia=parseInt(gv("arr-cs-d")); c.hora=gv("arr-cs-h")||"10:00";
+    D.cfg.compraSemanal=c; saveD(); arrRender(); arrAvisosSync(); arrSt("Aviso de compra guardado ✓","ok");
+  };
+  var DN=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+  function compraHTML(){
+    var cs=compraSemana(), c=compraCfg(), r=cs.rango;
+    var h='<div class="card" id="arr-compra"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div class="sttl" style="margin:0">🛒 Compra de la semana</div><span class="badge b-gy">'+DN[Number(c.dia)]+' '+fD(r.compra).slice(0,5)+'</span></div>';
+    h+='<div style="font-size:12px;color:#666;margin:6px 0 8px">Todo lo que lleva tu menú del '+dayName(r.desde)+' '+fD(r.desde).slice(0,5)+' al '+dayName(r.hasta)+' '+fD(r.hasta).slice(0,5)+', para comprar una sola vez. Ya resta lo que tenés en la despensa.</div>';
+    if(!cs.dias) h+='<div style="font-size:13px;color:#888">Esa semana todavía no tiene menú.</div>';
+    else if(!cs.items.length) h+='<div style="font-size:13px;color:#085041">Tenés todo en casa para esa semana.</div>';
+    else {
+      var cat="";
+      cs.items.forEach(function(i){
+        if(i.cat!==cat){ cat=i.cat; h+='<div style="font-size:10px;color:#888;font-weight:700;text-transform:uppercase;margin:10px 0 2px">'+esc(cat)+'</div>'; }
+        h+='<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid #f0ede8;font-size:13px"><span>'+esc(i.nombre)+(i.tengo?' <small style="color:#888">(ya tenés algo)</small>':'')+'</span><strong style="white-space:nowrap">'+esc(lindo(i.cantidad,i.unidad))+'</strong></div>';
+      });
+      h+='<button class="btn btn-p btn-full" style="margin-top:10px" onclick="arrPasarCompra()">Pasar todo a la lista de compras</button>';
+    }
+    h+='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px;font-size:13px"><label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="arr-cs-on" '+(c.on?"checked":"")+' style="width:auto"> Avisarme</label><select id="arr-cs-d" style="width:auto;padding:6px 8px">'+DN.map(function(d,i){ return '<option value="'+i+'" '+(i===Number(c.dia)?"selected":"")+'>'+d+'</option>'; }).join("")+'</select><input type="time" id="arr-cs-h" value="'+esc(c.hora)+'" style="width:auto;padding:6px 8px"><button class="btn btn-sm" onclick="arrCompraCfg()">Guardar</button></div>';
+    h+='<div style="font-size:11px;color:#888;margin-top:4px">El aviso llega al celular si tenés los avisos activados en Perfil.</div></div>';
+    return h;
+  }
+
+  // ── tarjetas ──
+  function planHTML(){
+    var a=arrCfg(), pc=D.cfg.planCarrera;
+    if(a && a.cargado && pc && pc.dist==="21K"){
+      return '<div class="card c-am"><div class="sttl" style="margin:0 0 4px">🎯 Tu arranque está cargado</div><div style="font-size:13px;color:#555">'+esc(pc.nombre)+' · '+fD(pc.fecha)+' · '+pc.semanas.length+' semanas desde el '+fD(pc.semanas[0].inicio)+'. Antes de subir la carga, hacete un chequeo médico.</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-sm" onclick="arrCambiarFecha()">Cambiar fecha de la carrera</button><button class="btn btn-sm" onclick="goTab(\'comsem\')">Ver menús</button></div><div id="arr-st-plan" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></div>';
+    }
+    return '<div class="card c-am"><div class="sttl" style="margin:0 0 4px">🚀 Tu arranque del 4 de enero</div><div style="font-size:13px;color:#555;margin-bottom:8px">Plan de 40 semanas hacia el 21K de octubre (las primeras 8 de caminar y trotar) y menús con tus comidas, con las porciones ajustadas a tu meta de cada día. Antes de subir la carga, hacete un chequeo médico.</div>'+
+      '<div class="fr" style="margin-bottom:8px"><div class="fld"><label>Carrera</label><input type="text" id="arr-nm" value="'+esc((D.cfg.rn&&D.cfg.rf&&D.cfg.rf.slice(0,7)==="2027-10")?D.cfg.rn:"Medio maratón de octubre")+'"></div><div class="fld"><label>Fecha</label><input type="date" id="arr-fe" value="'+arrFechaDef()+'"></div></div>'+
+      '<button class="btn btn-p btn-full" onclick="arrCargar()">Cargar mi arranque</button><div id="arr-st-plan" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></div>';
+  }
+  function comHTML(){
+    var a=arrCfg();
+    var h='';
+    if(!a || !a.cargado) h+='<div class="card c-am"><div class="sttl" style="margin:0 0 4px">🚀 Menús de tu arranque</div><div style="font-size:13px;color:#555;margin-bottom:8px">Desayuno con café, almuerzo liviano para la oficina, merienda a las 6 y cena fuerte, con tus comidas. Se cargan junto con el plan.</div><button class="btn btn-p btn-full" onclick="goTab(\'plan\')">Cargarlos en Plan</button></div>';
+    else h+='<div class="card c-am"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><div class="sttl" style="margin:0">🚀 Menús de tu arranque</div><div style="font-size:12px;color:#666">Cargados hasta el '+fD(a.menusHasta)+'.</div></div><button class="btn btn-sm" onclick="arrMasMenus()">+ 4 semanas más</button></div><div id="arr-st-com" style="display:none;font-size:12px;padding:8px 10px;border-radius:8px;margin-top:8px"></div></div>';
+    return h+compraHTML();
+  }
+  function lugar(tabId, antesDe, id){
+    var t=document.getElementById(tabId); if(!t) return null;
+    var el=document.getElementById(id);
+    if(!el){ el=document.createElement("div"); el.id=id; var ref=antesDe?document.getElementById(antesDe):null; if(ref&&ref.parentNode===t) t.insertBefore(el,ref); else t.insertBefore(el,t.firstChild); }
+    return el;
+  }
+  function arrRender(){
+    try{ var p=lugar("tab-plan","pc-card","arr-plan"); if(p) p.innerHTML=planHTML(); }catch(e){ console.warn("arr plan",e); }
+    try{ var c=lugar("tab-comsem","comsem-body","arr-comsem"); if(c) c.innerHTML=comHTML(); }catch(e){ console.warn("arr comsem",e); }
+  }
+  window.arrRender=arrRender;
+  var _ST=ST; ST=function(id){ _ST.apply(this,arguments); if(id==="plan"||id==="comsem") arrRender(); };
+
+  // ── avisos: compra de la semana ──
+  AV_DEF.compras={on:true,dia:0,hora:"10:00"};
+  function arrAvisosSync(){
+    try{ avSub().then(function(sub){ if(!sub) return; var pr=avPrefs(); pr.tz=Intl.DateTimeFormat().resolvedOptions().timeZone; return avPost({prefs:pr,agenda:avAgenda()}); }).catch(function(e){ console.warn("avisos compra:",e); }); }catch(e){}
+  }
+  var _avp=avPrefs; avPrefs=function(){ var p=_avp.apply(this,arguments), c=compraCfg(); p.compras={on:!!c.on, dia:Number(c.dia), hora:c.hora||"10:00"}; return p; };
+  var _avA=avAgenda; avAgenda=function(){
+    var ag=_avA.apply(this,arguments), c=compraCfg();
+    if(c.on){ var r=compraRango(); if(r.compra<=addDays(tod(),6)){ var cs=compraSemana(r); if(cs.dias){ ag[r.compra]=ag[r.compra]||{}; ag[r.compra].compras=cs.items.length?cs.items.length+" cosas para tu menú del "+dayName(r.desde)+" "+fD(r.desde).slice(0,5)+" al "+dayName(r.hasta)+" "+fD(r.hasta).slice(0,5)+". Tocá para ver cuánto comprar.":"Tenés todo en casa para el menú de la semana."; } } }
+    return ag;
+  };
+  var _ra=rAvisos; rAvisos=async function(){
+    await _ra.apply(this,arguments);
+    var sue=document.getElementById("av-sue-on"); if(!sue || document.getElementById("av-cs-row")) return;
+    var row=sue.closest("div"), c=compraCfg();
+    row.insertAdjacentHTML("afterend",'<div id="av-cs-row" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #f0ede8"><span style="flex:1;min-width:150px;font-size:14px">🛒 Compra de la semana: '+(c.on?DN[Number(c.dia)]+" "+esc(c.hora):"apagado")+'</span><button class="btn btn-sm" onclick="goTab(\'comsem\')">Cambiar</button></div>');
+  };
+  var _rec=recomendaciones; recomendaciones=function(){
+    var r=_rec.apply(this,arguments), c=compraCfg();
+    if(c.on){ var cr=compraRango(); if(cr.compra===tod()){ var cs=compraSemana(cr); if(cs.items.length){ r.push({p:69,icon:"🛒",titulo:"Hoy toca la compra de la semana",texto:cs.items.length+" cosas para tu menú del "+fD(cr.desde).slice(0,5)+" al "+fD(cr.hasta).slice(0,5)+", con las cantidades.",btn:{l:"Ver compra",go:"comsem"}}); r.sort(function(a,b){ return b.p-a.p; }); } } }
+    return r;
+  };
+})();
+</script>
 </body>
 </html>

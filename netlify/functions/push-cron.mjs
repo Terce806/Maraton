@@ -36,6 +36,8 @@ export default async () => {
       else add("comida" + tipo, c ? { title: `🍽 ${tipo}: ${c}`, body: "Tocá ✓ Comí esto cuando termines.", url: "/?tab=cocina", tag: "comida" } : { title: `🍽 Hora de ${tipo.toLowerCase()}`, body: "Anotá lo que comas en la app.", url: "/?tab=cocina", tag: "comida" });
     }
     if (pr.pesaje && pr.pesaje.on && now.dia === Number(pr.pesaje.dia ?? 1) && toca(pr.pesaje.hora, now)) add("pesaje", mas ? { title: `${mic} ${mas}: toca pesarnos`, body: "En ayunas, antes del desayuno. Cargalo en la app ⚖️", url: "/?tab=peso", tag: "pesaje" } : { title: "⚖️ Toca pesarse", body: "En ayunas, después del baño. Cargalo en la app.", url: "/?tab=perfil", tag: "pesaje" });
+    // Compra de la semana: el día y la hora que eligió, con el resumen que arma la app
+    if (pr.compras && pr.compras.on && now.dia === Number(pr.compras.dia ?? 0) && toca(pr.compras.hora || "10:00", now)) add("compras", mas ? { title: `${mic} ${mas}: toca la compra de la semana`, body: String(hoy.compras || "Mirá en la app cuánto comprar para el menú de la semana.").slice(0, 160), url: "/?tab=comsem", tag: "compras" } : { title: "🛒 Compra de la semana", body: String(hoy.compras || "Mirá en la app cuánto comprar para el menú de la semana.").slice(0, 160), url: "/?tab=comsem", tag: "compras" });
     if (pr.sueno && pr.sueno.on && toca(pr.sueno.hora, now)) add("sueno", { title: "🌙 ¿Cómo dormiste?", body: "Cargá tu sueño: ajusta tu energía y el plan del día.", url: "/?tab=sleep", tag: "sueno" });
 
     // Embarazo: turnos (el día antes a las 20 h y 2 h antes) y vitaminas
