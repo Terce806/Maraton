@@ -10007,5 +10007,95 @@ var ARR = (function(){
   };
 })();
 </script>
+<script>
+"use strict";
+// ═══ APP VIVA: más profundidad, jerarquía y volumen (solo en modo claro; el oscuro queda igual) ═══
+(function(){
+  function marcar(){
+    var oscuro=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)||document.documentElement.classList.contains("dark")||(document.body&&document.body.classList.contains("dark"));
+    document.documentElement.classList.toggle("viva",!oscuro);
+  }
+  marcar(); try{ matchMedia("(prefers-color-scheme: dark)").addEventListener("change",marcar); }catch(e){}
+
+  // ── mascotas con volumen: luz arriba a la izquierda, sombra abajo y piso suave ──
+  var DEFS='<defs><filter id="pv3d" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">'+
+    '<feGaussianBlur in="SourceAlpha" stdDeviation="6" result="b"/>'+
+    '<feDiffuseLighting in="b" surfaceScale="5" diffuseConstant="1" lighting-color="#fff" result="df"><feDistantLight azimuth="235" elevation="58"/></feDiffuseLighting>'+
+    '<feComposite in="SourceGraphic" in2="df" operator="arithmetic" k1=".62" k2=".42" k3="0" k4="0" result="lit"/>'+
+    '<feSpecularLighting in="b" surfaceScale="5" specularConstant=".5" specularExponent="18" lighting-color="#fff" result="sp"><fePointLight x="55" y="10" z="170"/></feSpecularLighting>'+
+    '<feComposite in="sp" in2="SourceAlpha" operator="in" result="sp2"/>'+
+    '<feComposite in="lit" in2="sp2" operator="arithmetic" k1="0" k2="1" k3=".75" k4="0" result="all"/>'+
+    '<feComposite in="all" in2="SourceAlpha" operator="in"/></filter>'+
+    '<radialGradient id="pvsh"><stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>';
+  var _dpv=drawPet; drawPet=function(kind,o){
+    var s=_dpv.apply(this,arguments);
+    if(!document.documentElement.classList.contains("viva") || typeof s!=="string") return s;
+    s=s.replace(/(<svg[^>]*>)/, "$1"+DEFS);
+    s=s.replace(/<ellipse cx="100" cy="192" rx="([\d.]+)" ry="5" fill="rgba\(0,0,0,\.08\)"\/>/, function(m,rx){ return '<ellipse cx="100" cy="191" rx="'+(parseFloat(rx)*1.15).toFixed(1)+'" ry="8" fill="url(#pvsh)"/>'; });
+    s=s.replace('<g transform="translate(100 190) scale(','<g filter="url(#pv3d)" transform="translate(100 190) scale(');
+    return s;
+  };
+
+  var css=[
+    // fondo con color y tarjetas que flotan
+    "html.viva body{background:radial-gradient(900px 520px at -10% -5%,#E6EEFF 0%,rgba(230,238,255,0) 60%),radial-gradient(800px 480px at 110% 8%,#FFEBDD 0%,rgba(255,235,221,0) 55%),#F3F2EE;background-attachment:fixed}",
+    "html.viva .card{border:0;border-radius:20px;box-shadow:0 1px 2px rgba(25,25,60,.06),0 10px 26px -10px rgba(25,25,70,.18)}",
+    // la franja de color pasa arriba, más fina y con degradé
+    "html.viva .card.c-tl,html.viva .card.c-bl,html.viva .card.c-am,html.viva .card.c-rd,html.viva .card.c-pu,html.viva .card.c-gr,html.viva .card.c-co,html.viva .card.c-nv{border-left:0;background-repeat:no-repeat;background-size:100% 4px;background-position:top}",
+    "html.viva .card.c-tl{background-image:linear-gradient(90deg,#1D9E75,#5DCAA5)}html.viva .card.c-bl{background-image:linear-gradient(90deg,#378ADD,#7FB8F0)}html.viva .card.c-am{background-image:linear-gradient(90deg,#EF9F27,#FAC775)}html.viva .card.c-rd{background-image:linear-gradient(90deg,#E24B4A,#F59393)}",
+    "html.viva .card.c-pu{background-image:linear-gradient(90deg,#7F77DD,#B3ADF2)}html.viva .card.c-gr{background-image:linear-gradient(90deg,#639922,#A6D46A)}html.viva .card.c-co{background-image:linear-gradient(90deg,#D85A30,#F2A07F)}html.viva .card.c-nv{background-image:linear-gradient(90deg,#1e4d8c,#5B8CD0)}",
+    // jerarquía: títulos más grandes y firmes
+    "html.viva .sttl{font-size:17px;font-weight:800;letter-spacing:-.2px}",
+    "html.viva .or-card>.sttl,html.viva .or-card strong:first-child{letter-spacing:-.2px}",
+    // barra de arriba con color
+    "html.viva .topbar{background:linear-gradient(120deg,#17163a 0%,#2a2163 55%,#4a2f8f 100%);box-shadow:0 8px 22px -12px rgba(50,30,120,.7)}",
+    "html.viva #v-mini{box-shadow:0 4px 12px -2px rgba(0,0,0,.45);border-color:#fff}",
+    // botones con relieve
+    "html.viva .btn{border:0;border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 4px 10px -4px rgba(0,0,0,.16)}",
+    "html.viva .btn:active{transform:translateY(1px);box-shadow:0 1px 2px rgba(0,0,0,.1)}",
+    "html.viva .btn-p{background:linear-gradient(180deg,#34313f,#141318)!important;box-shadow:0 8px 16px -8px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.16)!important}",
+    // pestañas de cada sección
+    "html.viva .or-sub button{border:0;box-shadow:0 1px 2px rgba(0,0,0,.06),0 4px 12px -6px rgba(0,0,0,.18)}",
+    "html.viva .or-sub button.on{background:linear-gradient(135deg,#6E64E0,#3D8BE0);color:#fff;box-shadow:0 8px 18px -8px rgba(80,70,220,.75)}",
+    // tarjeta del objetivo: protagonista
+    "html.viva .or-goal{position:relative;overflow:hidden;background:linear-gradient(135deg,#1d1946 0%,#382a86 55%,#6b3fb8 100%)!important;box-shadow:0 18px 34px -14px rgba(70,40,170,.7)!important}",
+    "html.viva .or-goal::before{content:'';position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(255,190,90,.45),rgba(255,190,90,0) 70%);pointer-events:none}",
+    "html.viva .or-goal::after{content:'';position:absolute;left:-40px;bottom:-70px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(93,202,165,.28),rgba(93,202,165,0) 70%);pointer-events:none}",
+    "html.viva .or-goal>*{position:relative;z-index:1}",
+    "html.viva .or-bar{height:10px;background:rgba(255,255,255,.14)}html.viva .or-bar i{background:linear-gradient(90deg,#1D9E75,#7BE0B9);box-shadow:0 0 12px rgba(123,224,185,.7)}",
+    // misiones: tildes con relieve y puntos como premio
+    "html.viva .or-ck{border:0;background:#EEF0F5;box-shadow:inset 0 2px 4px rgba(0,0,0,.14)}",
+    "html.viva .or-mis.ok .or-ck{background:linear-gradient(145deg,#34C796,#0F7F5B);box-shadow:0 5px 12px -4px rgba(15,127,91,.7),inset 0 1px 0 rgba(255,255,255,.35)}",
+    "html.viva .or-xp{background:linear-gradient(135deg,#F1EEFF,#E6E2FF);padding:4px 9px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(127,119,221,.15)}",
+    "html.viva .or-mis{border-top-color:#F0EFF4}",
+    // íconos de las listas en una pastilla con relieve
+    "html.viva .nx-ic{background:linear-gradient(145deg,#ffffff,#ECEAF2);box-shadow:0 3px 8px -3px rgba(0,0,0,.2),inset 0 1px 0 #fff}",
+    "html.viva .nx-add{background:linear-gradient(145deg,#2FC08F,#0F7D5A);box-shadow:0 6px 12px -5px rgba(15,125,90,.7),inset 0 1px 0 rgba(255,255,255,.3)}",
+    // medallas, armario y logros como fichas
+    "html.viva .or-med div,html.viva .or-med button{background:linear-gradient(160deg,#fff,#F1F0F6);box-shadow:0 1px 2px rgba(0,0,0,.05),0 6px 14px -8px rgba(0,0,0,.2)}",
+    "html.viva .or-med div span,html.viva .or-med button span{filter:drop-shadow(0 3px 3px rgba(0,0,0,.18))}",
+    // burbuja y consejos
+    "html.viva .ini-bubble,html.viva .ini-rec{border:0;box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 20px -10px rgba(25,25,70,.2)}",
+    "html.viva .ini-bubble{position:relative}html.viva .ini-bubble::before{content:'';position:absolute;top:-7px;left:50%;margin-left:-7px;width:14px;height:14px;background:inherit;transform:rotate(45deg);border-radius:3px}",
+    // escena de la mascota con profundidad
+    "html.viva .v-esc{box-shadow:0 18px 36px -18px rgba(30,40,90,.45),inset 0 0 0 1px rgba(255,255,255,.6)}",
+    "html.viva .v-esc::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(120% 90% at 30% 15%,rgba(255,255,255,.25),rgba(255,255,255,0) 45%),radial-gradient(130% 100% at 50% 120%,rgba(0,0,0,.14),rgba(0,0,0,0) 55%)}",
+    // menú de abajo
+    "html.viva #bbar{border-top:0;box-shadow:0 -8px 26px -14px rgba(25,25,70,.3)}",
+    "html.viva #bbar .fab{background:linear-gradient(145deg,#34C796,#0D7653);box-shadow:0 12px 24px -8px rgba(13,118,83,.7),inset 0 2px 0 rgba(255,255,255,.28)}",
+    "html.viva #bbar button.on{color:#3B2E8F}html.viva #bbar button.on .i{transform:translateY(-1px) scale(1.12);filter:drop-shadow(0 3px 4px rgba(59,46,143,.35))}",
+    "html.viva #bbar button[data-b]{position:relative}html.viva #bbar button.on[data-b]::after{content:'';position:absolute;bottom:3px;width:5px;height:5px;border-radius:50%;background:#6E64E0}",
+    // insignias
+    "html.viva .badge{box-shadow:inset 0 0 0 1px rgba(0,0,0,.04)}",
+    // encabezados oscuros de Progreso y Análisis con el mismo degradé que tu objetivo
+    "html.viva #tab-progreso>div[style*='background:#1a1a1a'],html.viva #tab-dash>div[style*='background:#1a1a1a'],html.viva #tab-dash .card[style*='background:#1a1a1a']{background:linear-gradient(135deg,#1d1946 0%,#382a86 55%,#6b3fb8 100%)!important;border-radius:20px!important;box-shadow:0 18px 34px -14px rgba(70,40,170,.7)}",
+    // barras con brillo y riel hundido
+    "html.viva div[style*='background:#f0ede8'][style*='overflow:hidden'],html.viva .ini-bars .ib{background:#E9E7F0!important;border-radius:99px!important;box-shadow:inset 0 1px 3px rgba(0,0,0,.14)}",
+    "html.viva div[style*='transition:width'],html.viva .ini-bars .ib i{border-radius:99px;background-image:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0) 65%)!important;box-shadow:0 0 8px -2px currentColor}",
+    "html.viva .ini-bars .ib{height:9px}"
+  ].join("");
+  var st=document.createElement("style"); st.id="viva-css"; st.textContent=css; document.head.appendChild(st);
+})();
+</script>
 </body>
 </html>
